@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jeve-agent
+  namespace: p2-3
+  labels:
+    app: jeve-agent
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: jeve-agent
+  template:
+    metadata:
+      labels:
+        app: jeve-agent
+    spec:
+      serviceAccountName: s3-access
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    app: jeve-agent
+                topologyKey: kubernetes.io/hostname
+      containers:
+        - name: jeve-agent
+          image: __IMAGE__
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef: { name: jeve-agent-config }
+            - configMapRef: { name: s3-config }
+            - secretRef: { name: rds-credentials }
+            - secretRef: { name: app-secrets }
+          resources:
+            requests: { cpu: 300m, memory: 512Mi }
+            limits:   { cpu: "1",  memory: 1Gi }
+          startupProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: { path: /health, port: 8000 }
+            periodSeconds: 20
+            timeoutSeconds: 3
