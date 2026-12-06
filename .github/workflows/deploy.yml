@@ -3,45 +3,122 @@ name: deploy
 on:
   push:
     branches: [main]
-    # 문서만 바뀐 머지는 build·배포 안 돎 (Actions 시간 절약). 코드가 하나라도 섞이면 그대로 돎
     paths-ignore:
       - '**.md'
       - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+      - '.github/pull_request_template.md'
+  workflow_dispatch:
 
 permissions:
   id-token: write
   contents: read
+
+concurrency:
+  group: deploy-rag-refs/heads/main
+  cancel-in-progress: false
 
 env:
   AWS_REGION: ap-northeast-2
   EKS_CLUSTER: skala-pg
   K8S_NAMESPACE: p2-3
   ECR_REPO: teams/p2-3/app
-  SERVICE_NAME: agent
-  DEPLOYMENT_NAME: jeve-agent
+  SERVICE_NAME: rag
+  DEPLOYMENT_NAME: jeve-rag
 
 jobs:
+  check-ref:
+    runs-on: ubuntu-latest
+    outputs:
+      allowed: ${{ steps.ref.outputs.allowed }}
+    steps:
+      - id: ref
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == "refs/heads/main" ]]; then
+            echo "allowed=true" >> "$GITHUB_OUTPUT"
+          fi
+
   deploy:
+    needs: check-ref
+    if: >-
+      ${{ !cancelled() &&
+          (github.event_name == 'push' || needs.check-ref.outputs.allowed == 'true') }}
     runs-on: self-hosted
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::881490135253:role/gha-p2-3
+          ref: refs/heads/main
+      - name: Dockerfile 존재 확인
+        id: check_dockerfile
+        shell: bash
+        run: |
+          if [[ -f Dockerfile ]]; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Dockerfile 없음 — 정규화 파트 코드 이전 전이라 빌드·배포를 건너뜀" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: 배포 역할 변수 확인
+        if: steps.check_dockerfile.outputs.exists == 'true'
+        shell: bash
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+        run: |
+          if [[ -z "${AWS_ROLE_ARN//[[:space:]]/}" ]]; then
+            echo "::error::저장소 변수 AWS_ROLE_ARN을 설정해야 합니다."
+            exit 1
+          fi
+      - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.check_dockerfile.outputs.exists == 'true'
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
       - uses: aws-actions/amazon-ecr-login@v2
+        if: steps.check_dockerfile.outputs.exists == 'true'
         id: ecr
       - name: Build & push linux/amd64 image to ECR
+        if: steps.check_dockerfile.outputs.exists == 'true'
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
         run: |
-          IMAGE="${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPO }}:${{ env.SERVICE_NAME }}-${{ github.sha }}"
-          docker build --platform linux/amd64 -t "$IMAGE" .
+          GIT_SHA=$(git rev-parse HEAD)
+          TAG_SUFFIX="${GIT_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          IMAGE="${ECR_REGISTRY}/${ECR_REPO}:${SERVICE_NAME}-${TAG_SUFFIX}"
+          docker build --pull --platform linux/amd64 -t "$IMAGE" .
           docker push "$IMAGE"
           echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
-      - name: Deploy to EKS (skala-pg / p2-3)
+          echo "GIT_SHA=$GIT_SHA" >> "$GITHUB_ENV"
+      - name: Use job kubeconfig
+        if: steps.check_dockerfile.outputs.exists == 'true'
+        run: echo "KUBECONFIG=$RUNNER_TEMP/kubeconfig" >> "$GITHUB_ENV"
+      - name: Prepare EKS (skala-pg / p2-3)
+        if: steps.check_dockerfile.outputs.exists == 'true'
+        id: prepare
         run: |
-          aws eks update-kubeconfig --name "${{ env.EKS_CLUSTER }}" --region "${{ env.AWS_REGION }}"
-          kubectl -n "${{ env.K8S_NAMESPACE }}" apply -f k8s/configmap.yaml
-          kubectl -n "${{ env.K8S_NAMESPACE }}" apply -f k8s/service.yaml
-          sed "s|__IMAGE__|${IMAGE}|g" k8s/deployment.yaml | kubectl -n "${{ env.K8S_NAMESPACE }}" apply -f -
-          sed "s|__IMAGE__|${IMAGE}|g" k8s/cronjob-s3-scanner.yaml | kubectl -n "${{ env.K8S_NAMESPACE }}" apply -f -
-          kubectl -n "${{ env.K8S_NAMESPACE }}" rollout status "deployment/${{ env.DEPLOYMENT_NAME }}" --timeout=300s
+          aws eks update-kubeconfig --name "${EKS_CLUSTER}" --region "${AWS_REGION}"
+          kubectl -n "${K8S_NAMESPACE}" apply -f k8s/configmap.yaml
+          kubectl -n "${K8S_NAMESPACE}" apply -f k8s/service.yaml
+      - name: Apply deployment
+        if: steps.check_dockerfile.outputs.exists == 'true'
+        run: sed "s|__IMAGE__|${IMAGE}|g" k8s/deployment.yaml | kubectl -n "${K8S_NAMESPACE}" apply -f -
+      - name: Wait for rollout
+        if: steps.check_dockerfile.outputs.exists == 'true'
+        id: rollout
+        run: kubectl -n "${K8S_NAMESPACE}" rollout status "deployment/${DEPLOYMENT_NAME}" --timeout=300s
+      - name: 배포 커밋 기록
+        if: steps.check_dockerfile.outputs.exists == 'true'
+        run: echo "배포 커밋 \`$GIT_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Rollout failure diagnostics
+        if: failure() && steps.prepare.outcome == 'success'
+        run: |
+          kubectl -n "${K8S_NAMESPACE}" get pods -l "app=${DEPLOYMENT_NAME}" -o wide || true
+          kubectl -n "${K8S_NAMESPACE}" describe pods -l "app=${DEPLOYMENT_NAME}" | tail -40 || true
+          kubectl -n "${K8S_NAMESPACE}" logs -l "app=${DEPLOYMENT_NAME}" --tail=50 --all-containers --prefix || true
+      - name: Rollback
+        if: failure() && steps.rollout.outcome == 'failure'
+        run: kubectl -n "${K8S_NAMESPACE}" rollout undo "deployment/${DEPLOYMENT_NAME}" || true
+      - name: Remove local image
+        if: always() && steps.check_dockerfile.outputs.exists == 'true'
+        run: if [ -n "$IMAGE" ]; then docker rmi "$IMAGE" || true; fi
