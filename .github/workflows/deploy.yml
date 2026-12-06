@@ -101,15 +101,19 @@ jobs:
         run: |
           set -euo pipefail
           aws eks update-kubeconfig --name "${EKS_CLUSTER}" --region "${AWS_REGION}"
-          # 롤백 시 이전 ConfigMap을 복원할 수 있도록 적용 전 백업
+          # 롤백 시 이전 상태로 되돌릴 수 있도록 적용 전에 기록 (ConfigMap 내용, Deployment 존재 여부)
           kubectl -n "${K8S_NAMESPACE}" get configmap jeve-rag-config \
             --ignore-not-found -o json |
             jq -s '.[0] // empty | {apiVersion, kind, metadata: {name: .metadata.name}, data}' \
             > "$RUNNER_TEMP/rag-config-before.json"
-          kubectl -n "${K8S_NAMESPACE}" apply -f k8s/configmap.yaml
+          kubectl -n "${K8S_NAMESPACE}" get deployment "${DEPLOYMENT_NAME}" \
+            --ignore-not-found -o name > "$RUNNER_TEMP/rag-deployment-before"
+          # ConfigMap은 마지막에 적용. 이후 단계가 실패했을 때만 복원하면 되도록
           kubectl -n "${K8S_NAMESPACE}" apply -f k8s/service.yaml
+          kubectl -n "${K8S_NAMESPACE}" apply -f k8s/configmap.yaml
       - name: Apply deployment
         if: steps.check_dockerfile.outputs.exists == 'true'
+        id: apply_deployment
         run: sed "s|__IMAGE__|${IMAGE}|g" k8s/deployment.yaml | kubectl -n "${K8S_NAMESPACE}" apply -f -
       - name: Wait for rollout
         if: steps.check_dockerfile.outputs.exists == 'true'
@@ -125,12 +129,24 @@ jobs:
           kubectl -n "${K8S_NAMESPACE}" describe pods -l "app=${DEPLOYMENT_NAME}" | tail -40 || true
           kubectl -n "${K8S_NAMESPACE}" logs -l "app=${DEPLOYMENT_NAME}" --tail=50 --all-containers --prefix || true
       - name: Rollback
-        if: failure() && steps.rollout.outcome == 'failure'
+        if: >-
+          ${{ failure() && steps.prepare.outcome == 'success' &&
+              (steps.apply_deployment.outcome == 'failure' || steps.rollout.outcome == 'failure') }}
         shell: bash
+        env:
+          ROLLOUT_FAILED: ${{ steps.rollout.outcome == 'failure' }}
         run: |
           set -euo pipefail
           if [[ -s "$RUNNER_TEMP/rag-config-before.json" ]]; then
             kubectl -n "${K8S_NAMESPACE}" apply -f "$RUNNER_TEMP/rag-config-before.json"
+          fi
+          if [[ "$ROLLOUT_FAILED" != true ]]; then
+            exit 0
+          fi
+          if [[ ! -s "$RUNNER_TEMP/rag-deployment-before" ]]; then
+            # 첫 배포라 되돌릴 리비전이 없음. 실패한 Deployment를 남기지 않음
+            kubectl -n "${K8S_NAMESPACE}" delete deployment "${DEPLOYMENT_NAME}" --ignore-not-found
+            exit 0
           fi
           kubectl -n "${K8S_NAMESPACE}" rollout undo "deployment/${DEPLOYMENT_NAME}"
           kubectl -n "${K8S_NAMESPACE}" rollout status "deployment/${DEPLOYMENT_NAME}" --timeout=300s
