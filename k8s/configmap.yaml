@@ -1,13 +1,12 @@
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: jeve-agent-config
+  name: jeve-rag-config
   namespace: p2-3
 data:
   TZ: "Asia/Seoul"
-  PORT: "8000"
-  DB_POOL_MIN: "1"
-  DB_POOL_MAX: "6"
-  JEV_BASE_URL: "http://jeve-jev:8000"
-  PIPELINE_S3_PREFIX: "incoming/raw/"
-  ASK_SESSION_TTL_SECONDS: "1800"
+  PORT: "8100"
+  RAG_RAW_DIR: "/data/n_raw"
+  DB_POOL_MAX: "5"
+  # 운영 OpenAI 키와 공유하므로 동시 호출 기본값을 8로 제한함
+  RAG_WORKERS: "8"

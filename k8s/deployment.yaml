@@ -1,59 +1,85 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: jeve-agent
+  name: jeve-rag
   namespace: p2-3
   labels:
-    app: jeve-agent
+    app: jeve-rag
 spec:
-  replicas: 2
+  replicas: 1
   revisionHistoryLimit: 3
+  # team-quota limits.cpu 여유가 좁아 롤링 시 파드 2개가 동시에 뜨지 않도록 Recreate 사용
   strategy:
-    type: RollingUpdate
-    rollingUpdate:
-      maxSurge: 1
-      maxUnavailable: 0
+    type: Recreate
   selector:
     matchLabels:
-      app: jeve-agent
+      app: jeve-rag
   template:
     metadata:
       labels:
-        app: jeve-agent
+        app: jeve-rag
     spec:
       serviceAccountName: s3-access
-      affinity:
-        podAntiAffinity:
-          preferredDuringSchedulingIgnoredDuringExecution:
-            - weight: 100
-              podAffinityTerm:
-                labelSelector:
-                  matchLabels:
-                    app: jeve-agent
-                topologyKey: kubernetes.io/hostname
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: fetch-raw
+          image: amazon/aws-cli:2.22.0
+          command: ["sh", "-ec"]
+          args:
+            - |
+              aws s3 sync "s3://${S3_BUCKET}/n_data/n_raw" /data/n_raw --delete --only-show-errors
+              ls -A /data/n_raw | grep -q . || { echo "s3 n_data/n_raw 비어 있음"; exit 1; }
+          envFrom:
+            - configMapRef: { name: s3-config }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits:   { cpu: 500m, memory: 256Mi }
       containers:
-        - name: jeve-agent
+        - name: jeve-rag
           image: __IMAGE__
           ports:
             - name: http
-              containerPort: 8000
+              containerPort: 8100
           envFrom:
-            - configMapRef: { name: jeve-agent-config }
-            - configMapRef: { name: s3-config }
-            - secretRef: { name: rds-credentials }
-            - secretRef: { name: app-secrets }
+            - configMapRef: { name: jeve-rag-config }
+            - secretRef: { name: rag-rds }
+          env:
+            - name: OPENAI_API_KEY
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: OPENAI_API_KEY }
+            - name: INTERNAL_API_TOKEN
+              valueFrom:
+                secretKeyRef: { name: app-secrets, key: INTERNAL_API_TOKEN }
+          volumeMounts:
+            - { name: data, mountPath: /data, readOnly: true }
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           resources:
-            requests: { cpu: 300m, memory: 512Mi }
-            limits:   { cpu: "1",  memory: 1Gi }
+            requests: { cpu: 200m, memory: 512Mi }
+            limits:   { cpu: 500m, memory: 1Gi }
           startupProbe:
-            httpGet: { path: /health, port: 8000 }
+            httpGet: { path: /health, port: http }
             periodSeconds: 5
             failureThreshold: 24
           readinessProbe:
-            httpGet: { path: /health, port: 8000 }
+            httpGet: { path: /health, port: http }
             periodSeconds: 10
             timeoutSeconds: 3
           livenessProbe:
-            httpGet: { path: /health, port: 8000 }
+            httpGet: { path: /health, port: http }
             periodSeconds: 20
             timeoutSeconds: 3
+      volumes:
+        - name: data
+          emptyDir: {}
