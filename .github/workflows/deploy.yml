@@ -108,6 +108,16 @@ jobs:
             > "$RUNNER_TEMP/rag-config-before.json"
           kubectl -n "${K8S_NAMESPACE}" get deployment "${DEPLOYMENT_NAME}" \
             --ignore-not-found -o name > "$RUNNER_TEMP/rag-deployment-before"
+          # Recreate는 새 ReplicaSet을 늦게 만들어서, 그 전에 롤아웃이 실패하면 인자 없는 undo가 직전이 아니라 그 전 리비전을 고름
+          if [[ -s "$RUNNER_TEMP/rag-deployment-before" ]]; then
+            revision=$(kubectl -n "${K8S_NAMESPACE}" get deployment "${DEPLOYMENT_NAME}" \
+              -o 'jsonpath={.metadata.annotations.deployment\.kubernetes\.io/revision}')
+            [[ "$revision" =~ ^[1-9][0-9]*$ ]] || {
+              echo "::error::배포 전 리비전을 확인할 수 없습니다."
+              exit 1
+            }
+            echo "$revision" > "$RUNNER_TEMP/rag-revision-before"
+          fi
           # ConfigMap은 마지막에 적용. 이후 단계가 실패했을 때만 복원하면 되도록
           kubectl -n "${K8S_NAMESPACE}" apply -f k8s/service.yaml
           kubectl -n "${K8S_NAMESPACE}" apply -f k8s/configmap.yaml
@@ -148,7 +158,8 @@ jobs:
             kubectl -n "${K8S_NAMESPACE}" delete deployment "${DEPLOYMENT_NAME}" --ignore-not-found
             exit 0
           fi
-          kubectl -n "${K8S_NAMESPACE}" rollout undo "deployment/${DEPLOYMENT_NAME}"
+          kubectl -n "${K8S_NAMESPACE}" rollout undo "deployment/${DEPLOYMENT_NAME}" \
+            --to-revision="$(cat "$RUNNER_TEMP/rag-revision-before")"
           kubectl -n "${K8S_NAMESPACE}" rollout status "deployment/${DEPLOYMENT_NAME}" --timeout=300s
       - name: Remove local image
         if: always() && steps.check_dockerfile.outputs.exists == 'true'

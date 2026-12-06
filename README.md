@@ -12,6 +12,7 @@
 ## 코드 및 배포 구조
 
 - 서비스 코드(`rag_baseline`, `Dockerfile`)는 정규화 파트에서 이전 예정
+- 코드 이전 시 `Dockerfile`에 숫자 UID를 지정할 것(예: `USER 10001:10001`). `runAsNonRoot: true`라 `USER app`처럼 이름만 두면 kubelet이 비루트 여부를 확인하지 못해 컨테이너 시작을 거부함
 - `Dockerfile`이 없는 상태에서는 `deploy.yml`이 빌드·배포를 건너뛰도록 가드해 둠
 - 이미지 태그: `rag-<commit_sha>-<run_id>-<run_attempt>`
 - 컨테이너 시작 시 `initContainer`(`fetch-raw`)가 S3 `n_data/n_raw/` 원천 파일만 `/data/n_raw`에 동기화하고, 앱 컨테이너는 읽기 전용으로 마운트함
