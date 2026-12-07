@@ -79,16 +79,51 @@ class Searcher:
             size += len(text)
         return "\n\n".join(out)
 
-    def find_person(self, name, team):
-        """기준 인물 찾기: 프로필 요약의 이름이 같은 사람. 동명이인이면 팀이 맞는 사람."""
+    def resolve_person(self, name, team, question):
+        """(기준 인물 ID, 동명이인 판별 불가). 단일 이름이거나 단서가 한 명만 가리킬 때 확정한다."""
         if not name:
-            return None
-        found = [p for p, idx in self.by_person.items()
-                 if any(self.chunks[i]["section"] == "프로필 요약" and f"이름: {name}\n" in self.chunks[i]["text"] for i in idx)]
-        if len(found) > 1 and team:
-            with_team = [p for p in found if any(team in self.chunks[i]["text"] for i in self.by_person[p])]
-            found = with_team or found
-        return found[0] if found else None
+            return None, False
+
+        candidates = {}
+        for pid, indices in self.by_person.items():
+            summary = next((self.chunks[i]["text"] for i in indices if self.chunks[i]["section"] == "프로필 요약"), "")
+            _, _, details = summary.partition("\n")
+            name_line, _, details = details.partition("\n")
+            if name_line == f"이름: {name}":
+                team_line, _, remaining = details.partition("\n")
+                hire_line, _, _ = remaining.partition("\n")
+                candidates[pid] = team_line, hire_line
+        if len(candidates) <= 1:
+            return next(iter(candidates), None), False
+
+        # 질문에 명시된 팀만 현재 소속 팀과 대조한다. 이력의 과거 팀과 자유기술은 사용하지 않는다.
+        team_key = "".join(team.split())
+        has_team = bool(team_key and team_key in "".join(question.split()))
+        # 바로 뒤에 이름이 오는 "09년에 입사한 이름" 형태만 기준 인물의 회사 입사 단서로 쓴다.
+        hire_years = set(re.findall(
+            rf"(?<!\d)([0-9]{{4}}|[0-9]{{2}})\s*년\s*(?:에\s*)?"
+            rf"(?:회사에\s*)?입사(?:한|하신|했던)\s+{re.escape(name)}(?=$|[\s,.?]|님|씨|와|과|이랑)",
+            question,
+        ))
+        if not has_team and not hire_years:
+            return None, True
+
+        possible = []
+        for pid, (team_line, hire_line) in candidates.items():
+            _, _, current_team = team_line.partition("현재 팀: ")
+            team_value = "".join(current_team.split())
+            hire_value = hire_line.partition(", 회사 입사: ")[2].strip()
+            has_hire_value = bool(re.fullmatch(r"[0-9]{4}", hire_value))
+            if has_team and team_value and team_value != team_key:
+                continue
+            if hire_years and has_hire_value and not all(hire_value.endswith(year) for year in hire_years):
+                continue
+            confirmed = (not has_team or bool(team_value)) and (not hire_years or has_hire_value)
+            possible.append((pid, confirmed))
+
+        if len(possible) == 1 and possible[0][1]:
+            return possible[0][0], False
+        return None, True
 
     def person_history(self, person_id):
         """기준 인물의 이력(경력의 소속 팀과 기간, 프로젝트 수행이력) 글과, 다시 검색할 프로젝트명, 고객사."""
@@ -131,23 +166,30 @@ class Searcher:
         answer_type, anchor = route["answer_type"], route["anchor"]
         queries = [question] + [q for q in route["search_queries"] if q and q != question][:3]
 
-        anchor_id, anchor_text, relation = None, "", False
+        anchor_id, anchor_text, relation, ambiguous = None, "", False, False
         if anchor["kind"] == "person":
-            anchor_id = self.find_person(anchor["name"].strip(), anchor["team"].strip())
+            anchor_id, ambiguous = self.resolve_person(anchor["name"].strip(), anchor["team"].strip(), question)
             if anchor_id:
                 anchor_text, names = self.person_history(anchor_id)
                 if expand and answer_type in ("people", "count"):
                     queries += names[:20]   # 확장판: 기준 인물의 프로젝트명, 고객사로 다시 검색
                     relation = True
 
+        result = dict(question=question, today=day, model=LLM_MODEL, answer_type=answer_type, anchor=anchor, anchor_person_id=anchor_id,
+                      queries=queries, expand=expand, rerank=use_rerank,
+                      answer_text="", people=[], uncertain=[], items=[], count=None)
+        if ambiguous:
+            timings["total"] = time.perf_counter() - started
+            result.update(narrow="unresolved_anchor", answer_text="동명이인을 구분할 수 없습니다. 현재 소속 팀이나 입사 연도를 알려 주세요.",
+                          timings={k: round(v, 3) for k, v in timings.items()}, usage=usage)
+            return result
+
         t = time.perf_counter()
         top, rrf, per_query = self.retrieve(queries, k=max(TOP_CHUNKS, RERANK_POOL) if use_rerank else TOP_CHUNKS)
         timings["retrieve"] = time.perf_counter() - t
         top, chunk_score, combine, mode = self.narrow(question, queries, top, rrf, per_query, relation, use_rerank, timings)
 
-        result = dict(question=question, today=day, model=LLM_MODEL, answer_type=answer_type, anchor=anchor, anchor_person_id=anchor_id,
-                      queries=queries, expand=expand, rerank=use_rerank, narrow=mode,
-                      answer_text="", people=[], uncertain=[], items=[], count=None)
+        result["narrow"] = mode
         t = time.perf_counter()
         if answer_type in ("people", "count"):
             candidates = self.people_from(top, chunk_score, top_people, exclude={anchor_id} if anchor_id else (),

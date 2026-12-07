@@ -1,0 +1,88 @@
+import unittest
+from unittest.mock import Mock, patch
+
+from app.chunks import person_chunks
+from app.search import Searcher
+
+
+def profile(person_id, current_team, hire_year, past_team=None, name="테스트 인물"):
+    history = [{"team_name": current_team, "end_date": "현재"}]
+    if past_team:
+        history.append({"team_name": past_team, "end_date": "20200101"})
+    return {
+        "person_id": person_id,
+        "person_name": name,
+        "career_history": history,
+        "start_year": "2009",
+        "ax_start_year": hire_year,
+    }
+
+
+class SearchAnchorTest(unittest.TestCase):
+    def setUp(self):
+        self.first = profile("V0001", "서비스팀", "2014", past_team="플랫폼팀")
+        self.second = profile("V0002", "플랫폼팀", "2009")
+        self.store = Mock()
+        self.store.load.return_value = person_chunks(self.first) + person_chunks(self.second)
+        self.searcher = Searcher(self.store)
+
+    def test_team_uses_current_team_only(self):
+        self.assertEqual(
+            self.searcher.resolve_person("테스트 인물", "플랫폼 팀", "플랫폼팀 테스트 인물 님과 같이 일한 사람"),
+            ("V0002", False),
+        )
+
+    def test_company_hire_year_uses_company_field(self):
+        for year in ("09", "2009"):
+            with self.subTest(year=year):
+                self.assertEqual(
+                    self.searcher.resolve_person("테스트 인물", "", f"{year}년에 입사한 테스트 인물 님과 같이 일한 사람"),
+                    ("V0002", False),
+                )
+
+    def test_insufficient_or_conflicting_evidence_stays_ambiguous(self):
+        for team, question in [
+            ("", "테스트 인물 님과 같이 일한 사람"),
+            ("플랫폼팀", "테스트 인물 님과 같이 일한 사람"),
+            ("다른 팀", "다른 팀 테스트 인물 님과 같이 일한 사람"),
+            ("서비스팀", "서비스팀 09년에 입사한 테스트 인물 님과 같이 일한 사람"),
+            ("", "09년 이후 테스트 인물 님과 같이 일한 사람"),
+        ]:
+            with self.subTest(question=question):
+                self.assertEqual(self.searcher.resolve_person("테스트 인물", team, question), (None, True))
+
+    def test_incomplete_competing_profile_cannot_be_ruled_out(self):
+        self.first["ax_start_year"] = ""
+        self.store.load.return_value = person_chunks(self.first) + person_chunks(self.second)
+        self.searcher.reload()
+        self.assertEqual(
+            self.searcher.resolve_person("테스트 인물", "", "09년에 입사한 테스트 인물 님과 같이 일한 사람"),
+            (None, True),
+        )
+
+    def test_unique_and_missing_name_paths_are_preserved(self):
+        self.first["person_name"] = "다른 인물"
+        self.store.load.return_value = person_chunks(self.first) + person_chunks(self.second)
+        self.searcher.reload()
+        self.assertEqual(self.searcher.resolve_person("테스트 인물", "", "테스트 인물 님의 이력"), ("V0002", False))
+        self.assertEqual(self.searcher.resolve_person("없는 인물", "", "없는 인물 님의 이력"), (None, False))
+
+    @patch("app.search.structured")
+    def test_unresolved_anchor_stops_before_retrieval(self, structured):
+        structured.return_value = {
+            "answer_type": "people",
+            "anchor": {"kind": "person", "name": "테스트 인물", "team": ""},
+            "search_queries": [],
+        }
+        with patch.object(self.searcher, "retrieve") as retrieve:
+            result = self.searcher.search("테스트 인물 님과 같이 일한 사람")
+        self.assertIsNone(result["anchor_person_id"])
+        self.assertEqual(result["people"], [])
+        self.assertEqual(result["narrow"], "unresolved_anchor")
+        self.assertIn("timings", result)
+        retrieve.assert_not_called()
+        structured.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()
