@@ -14,6 +14,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from to_predictions import valid   # 채점 변환과 같은 응답 검사 (같은 폴더)
+
 AGENT_URL = os.getenv("AGENT_URL", "http://jeve-search-agent:8000")
 RAG_URL = os.getenv("RAG_URL", "http://jeve-rag:8100")
 TOKEN = os.getenv("INTERNAL_API_TOKEN", "")
@@ -64,7 +66,10 @@ def main():
     files = {t: open(out / f"{t}_responses.jsonl", "w", encoding="utf-8") for t in targets}
     times = {t: {} for t in targets}   # 질문 ID별 시간 (정상 응답만)
     meta = dict(started=time.strftime("%Y-%m-%d %H:%M:%S"), questions=args.questions, count=len(questions),
-                targets={t: TARGETS[t]("")[0] for t in targets}, warmup=args.warmup, token_set=bool(TOKEN))
+                targets={t: TARGETS[t]("")[0] for t in targets}, warmup=args.warmup, token_set=bool(TOKEN),
+                questions_by_id={q["id"]: q["question"] for q in questions})
+    # 첫 요청 전에 남긴다. 중간에 끊겨도 to_predictions.py가 어떤 질문이 빠졌는지 알 수 있게
+    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
     for n, q in enumerate(questions):
         order = targets if n % 2 == 0 else targets[::-1]   # 질문마다 순서를 바꿔 앞뒤 영향을 고르게
@@ -74,7 +79,7 @@ def main():
             files[t].write(json.dumps(dict(id=q["id"], question=q["question"], status=status, seconds=seconds,
                                            response=payload), ensure_ascii=False) + "\n")
             files[t].flush()
-            if n >= args.warmup and status == 200:
+            if n >= args.warmup and valid(t, {"status": status, "response": payload}):
                 times[t][q["id"]] = seconds
             print(f"{q['id']} {t:5} {status} {seconds:6.2f}s", flush=True)
 

@@ -122,9 +122,11 @@ class Searcher:
 
     def search(self, question, expand=True, top_people=TOP_PEOPLE, use_rerank=RERANK):
         usage, timings, started = {}, {}, time.perf_counter()
+        day = prompts.today()   # 한 질문 안에서는 같은 날짜 (자정을 넘겨도 단계마다 달라지지 않게)
+        rule = prompts.date_rule(day)
 
         t = time.perf_counter()
-        route = structured("route", prompts.ROUTE_SCHEMA, prompts.ROUTE_SYSTEM, question, usage)
+        route = structured("route", prompts.ROUTE_SCHEMA, prompts.ROUTE_SYSTEM + rule, question, usage)
         timings["route"] = time.perf_counter() - t
         answer_type, anchor = route["answer_type"], route["anchor"]
         queries = [question] + [q for q in route["search_queries"] if q and q != question][:3]
@@ -143,7 +145,7 @@ class Searcher:
         timings["retrieve"] = time.perf_counter() - t
         top, chunk_score, combine, mode = self.narrow(question, queries, top, rrf, per_query, relation, use_rerank, timings)
 
-        result = dict(question=question, model=LLM_MODEL, answer_type=answer_type, anchor=anchor, anchor_person_id=anchor_id,
+        result = dict(question=question, today=day, model=LLM_MODEL, answer_type=answer_type, anchor=anchor, anchor_person_id=anchor_id,
                       queries=queries, expand=expand, rerank=use_rerank, narrow=mode,
                       answer_text="", people=[], uncertain=[], items=[], count=None)
         t = time.perf_counter()
@@ -156,7 +158,7 @@ class Searcher:
 
             def judge(candidate):
                 pid, score, hits = candidate
-                verdict = structured("judge", prompts.JUDGE_SCHEMA, prompts.JUDGE_SYSTEM,
+                verdict = structured("judge", prompts.JUDGE_SCHEMA, prompts.JUDGE_SYSTEM + rule,
                                      head + f"\n판단할 사람({pid})의 프로필 일부:\n{self.context(pid, hits)}", usage)
                 # 근거는 판단받는 사람의 행만 (기준 인물의 행이 섞여 들어오면 채점이 틀어진다)
                 verdict["evidence_rows"] = [r for r in verdict["evidence_rows"] if r.startswith(pid + "-")]
@@ -181,7 +183,7 @@ class Searcher:
                     break
                 body.append(text)
                 size += len(text)
-            answer = structured("answer", prompts.ANSWER_SCHEMA, prompts.ANSWER_SYSTEM,
+            answer = structured("answer", prompts.ANSWER_SCHEMA, prompts.ANSWER_SYSTEM + rule,
                                 f"질문: {question}\n\n프로필 일부:\n" + "\n\n".join(body), usage)
             result.update(answer_text=answer["answer_text"], items=answer["items"],
                           people=[dict(person_id=p) for p in answer["person_ids"]])

@@ -1,5 +1,6 @@
 """설정. 숫자(K, N, RRF 상수)는 정답을 보기 전에 정해 두고 결과를 보고 바꾸지 않는다 (README 10장)."""
 import os
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,7 +20,10 @@ load_env()
 DATA_DIR = Path(os.getenv("JEVE_DATA_DIR", ROOT.parent / "n_data")).resolve()
 RAW_DIR = Path(os.getenv("RAG_RAW_DIR", DATA_DIR / "n_raw")).resolve()   # 유일한 입력 (오타판은 d_raw). master, 사전, n_nor, 정답은 읽지 않는다
 STORE_PATH = Path(os.getenv("RAG_STORE", ROOT / "output" / "rag.sqlite"))
-AS_OF = os.getenv("RAG_AS_OF", "20261201")       # 기준일
+AS_OF = os.getenv("RAG_AS_OF", "20261201")       # 프로필 구간(최근 5년 등) 나누는 기준일. 적재 때만 쓴다 (바꾸면 다시 임베딩)
+TODAY = os.getenv("RAG_TODAY", "").replace("-", "").strip()   # LLM에 알려 줄 오늘. 비우면 요청마다 한국 시간 오늘, 평가에서 날짜를 고정할 때만 YYYYMMDD
+if TODAY and not re.fullmatch(r"\d{8}", TODAY):
+    raise RuntimeError("RAG_TODAY는 YYYYMMDD 또는 YYYY-MM-DD")
 
 LLM_MODEL = os.getenv("OPENAI_MODEL", "gpt-6-sol")   # 12-04: luna에서 바꿈 (README 8장)
 EMBED_MODEL = os.getenv("OPENAI_EMBED_MODEL", "text-embedding-3-large")
