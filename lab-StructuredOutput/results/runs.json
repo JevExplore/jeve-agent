@@ -1,0 +1,950 @@
+[
+ {
+  "run": "full-jev-r1",
+  "provider": "jev",
+  "served_model": "jev-1.14.0",
+  "complete": true,
+  "wall_seconds": 511.3,
+  "requests": 11473,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "en",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "transport_prompt": "en v2.2/cp4",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "e8d9e461b0bedd1c65b223dcebc8186647df86bcd1dada7613a617b199ea48b8",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "jev",
+   "threshold": 0.85,
+   "register": 0.95,
+   "reasoning_effort": null,
+   "logprobs": null
+  }
+ },
+ {
+  "run": "full-jev-r2",
+  "provider": "jev",
+  "served_model": "jev-1.14.0",
+  "complete": true,
+  "wall_seconds": 506.3,
+  "requests": 11467,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "en",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "transport_prompt": "en v2.2/cp4",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "e8d9e461b0bedd1c65b223dcebc8186647df86bcd1dada7613a617b199ea48b8",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "jev",
+   "threshold": 0.85,
+   "register": 0.95,
+   "reasoning_effort": null,
+   "logprobs": null
+  }
+ },
+ {
+  "run": "full-jev-r3",
+  "provider": "jev",
+  "served_model": "jev-1.14.0",
+  "complete": true,
+  "wall_seconds": 508.5,
+  "requests": 11468,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "en",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "transport_prompt": "en v2.2/cp4",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "e8d9e461b0bedd1c65b223dcebc8186647df86bcd1dada7613a617b199ea48b8",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "jev",
+   "threshold": 0.85,
+   "register": 0.95,
+   "reasoning_effort": null,
+   "logprobs": null
+  }
+ },
+ {
+  "run": "typo-a-r1",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 3102.4,
+  "requests": 11788,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "b_prompt": null,
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.996,
+   "register": 0.99999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo-a-r2",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 3159.1,
+  "requests": 11806,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "b_prompt": null,
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.996,
+   "register": 0.99999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo-a-r3",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 3381.0,
+  "requests": 11785,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "b_prompt": null,
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.996,
+   "register": 0.99999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo-b-r1",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 1883.4,
+  "requests": 8070,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "b",
+   "b_prompt": "v4",
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.99996,
+   "register": 0.999999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo-b-r2",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 1917.2,
+  "requests": 8086,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "b",
+   "b_prompt": "v4",
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.99996,
+   "register": 0.999999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo-b-r3",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 1921.1,
+  "requests": 8084,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "b",
+   "b_prompt": "v4",
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.99996,
+   "register": 0.999999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo-c-r1",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 2934.4,
+  "requests": 8004,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "b",
+   "b_prompt": "v5",
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.999999,
+   "register": 0.9999999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo-c-r2",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 2691.4,
+  "requests": 8028,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "b",
+   "b_prompt": "v5",
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.999999,
+   "register": 0.9999999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo-c-r3",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 1916.5,
+  "requests": 8001,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "b",
+   "b_prompt": "v5",
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.999999,
+   "register": 0.9999999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo-jev-r1",
+  "provider": "jev",
+  "served_model": "jev-1.14.0",
+  "complete": true,
+  "wall_seconds": 518.6,
+  "requests": 11631,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "en",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "b_prompt": null,
+   "schema": "choice+confidence",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "en v2.2/cp4",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "jev",
+   "threshold": 0.85,
+   "register": 0.95,
+   "reasoning_effort": null,
+   "logprobs": null
+  }
+ },
+ {
+  "run": "typo-jev-r2",
+  "provider": "jev",
+  "served_model": "jev-1.14.0",
+  "complete": true,
+  "wall_seconds": 514.8,
+  "requests": 11635,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "en",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "b_prompt": null,
+   "schema": "choice+confidence",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "en v2.2/cp4",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "jev",
+   "threshold": 0.85,
+   "register": 0.95,
+   "reasoning_effort": null,
+   "logprobs": null
+  }
+ },
+ {
+  "run": "typo-jev-r3",
+  "provider": "jev",
+  "served_model": "jev-1.14.0",
+  "complete": true,
+  "wall_seconds": 518.6,
+  "requests": 11629,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "en",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "b_prompt": null,
+   "schema": "choice+confidence",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "en v2.2/cp4",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "jev",
+   "threshold": 0.85,
+   "register": 0.95,
+   "reasoning_effort": null,
+   "logprobs": null
+  }
+ },
+ {
+  "run": "typo2-c-r1",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 2034.4,
+  "requests": 8004,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "b",
+   "b_prompt": "v5",
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.999999,
+   "register": 0.9999999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo2-c-r2",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 1868.2,
+  "requests": 8007,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "b",
+   "b_prompt": "v5",
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.999999,
+   "register": 0.9999999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo2-c-r3",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 1799.6,
+  "requests": 8021,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "b",
+   "b_prompt": "v5",
+   "schema": "choice",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "logprob",
+   "threshold": 0.999999,
+   "register": 0.9999999,
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "typo2-jev-r1",
+  "provider": "jev",
+  "served_model": "jev-1.14.0",
+  "complete": true,
+  "wall_seconds": 504.8,
+  "requests": 11633,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "en",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "b_prompt": null,
+   "schema": "choice+confidence",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "en v2.2/cp4",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "jev",
+   "threshold": 0.85,
+   "register": 0.95,
+   "reasoning_effort": null,
+   "logprobs": null
+  }
+ },
+ {
+  "run": "typo2-jev-r2",
+  "provider": "jev",
+  "served_model": "jev-1.14.0",
+  "complete": true,
+  "wall_seconds": 512.3,
+  "requests": 11628,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "en",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "b_prompt": null,
+   "schema": "choice+confidence",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "en v2.2/cp4",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "jev",
+   "threshold": 0.85,
+   "register": 0.95,
+   "reasoning_effort": null,
+   "logprobs": null
+  }
+ },
+ {
+  "run": "typo2-jev-r3",
+  "provider": "jev",
+  "served_model": "jev-1.14.0",
+  "complete": true,
+  "wall_seconds": 496.2,
+  "requests": 11640,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "en",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "b_prompt": null,
+   "schema": "choice+confidence",
+   "typos": "n_data/after/gold/d_raw_typos.jsonl",
+   "transport_prompt": "en v2.2/cp4",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "81dfdb10a15ae2eb1b762f32931bcb89930e1a882d25eeeedf6554bcc430af28",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": false,
+   "signal": "jev",
+   "threshold": 0.85,
+   "register": 0.95,
+   "reasoning_effort": null,
+   "logprobs": null
+  }
+ },
+ {
+  "run": "cal2-a",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 629.0,
+  "requests": 8909,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "a",
+   "b_prompt": null,
+   "schema": "choice",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "e8d9e461b0bedd1c65b223dcebc8186647df86bcd1dada7613a617b199ea48b8",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": true,
+   "signal": "logprob",
+   "threshold": 0.5,
+   "register": "off",
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "cal2-b",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 409.6,
+  "requests": 6212,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "b",
+   "b_prompt": "v4",
+   "schema": "choice",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "e8d9e461b0bedd1c65b223dcebc8186647df86bcd1dada7613a617b199ea48b8",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": true,
+   "signal": "logprob",
+   "threshold": 0.5,
+   "register": "off",
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ },
+ {
+  "run": "cal2-c",
+  "provider": "openai",
+  "served_model": "gpt-6-luna",
+  "complete": true,
+  "wall_seconds": 436.9,
+  "requests": 6205,
+  "settings": {
+   "cutoff": 2022,
+   "as_of": "20261201",
+   "language": "ko",
+   "initial_workers": 12,
+   "sample": null,
+   "seed": null,
+   "mode": "b",
+   "b_prompt": "v5",
+   "schema": "choice",
+   "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)",
+   "prompt_versions": [
+    "v2.2-en",
+    "cp4"
+   ],
+   "base_dictionary_sha256": "dd342b007d893b41d34c187934105c53e2760f330d26eb2d183e07f11ee5424d",
+   "dataset_sha256": [
+    "e8d9e461b0bedd1c65b223dcebc8186647df86bcd1dada7613a617b199ea48b8",
+    "e4fe66e6e38319fc7db7f40313baaf19aedbcbaa5770527f4e1bc4a5911a0201",
+    "2d8f0b48f49f5cc18166cfb5658defc37024ab1f8b0e34412242bccb721bfb2d"
+   ],
+   "engine_commit": "49aeeb575c48cd55462306c64d82b7855e025b40",
+   "limit": null,
+   "pilot": null,
+   "calibration_only": true,
+   "signal": "logprob",
+   "threshold": 0.5,
+   "register": "off",
+   "reasoning_effort": "none",
+   "logprobs": true
+  }
+ }
+]

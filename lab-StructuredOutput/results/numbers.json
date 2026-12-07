@@ -1,0 +1,815 @@
+{
+ "judges": [
+  {
+   "cost_per_1k_rows": 0.29040677953488375,
+   "op_seconds_per_row": 0.3304761231274289,
+   "label": "Jev",
+   "prefix": "typo2-jev",
+   "runs": 3,
+   "threshold": 0.85,
+   "register": 0.95,
+   "schema": "choice+confidence",
+   "b_prompt": null,
+   "mean": {
+    "phase1": {
+     "rows": 3076,
+     "cards": 813,
+     "pending": 737.6666666666666,
+     "failed": 0,
+     "wrong_contract": 0,
+     "wrong_tech": 0,
+     "wrong_role": 0,
+     "missed_tech": 0,
+     "missed_role": 0,
+     "wrong": 0,
+     "missed": 0,
+     "errors": 0
+    },
+    "phase2": {
+     "rows": 1224,
+     "cards": 199,
+     "pending": 190,
+     "failed": 0,
+     "wrong_contract": 0,
+     "wrong_tech": 0,
+     "wrong_role": 0,
+     "missed_tech": 0,
+     "missed_role": 1,
+     "wrong": 0,
+     "missed": 1,
+     "errors": 1
+    },
+    "total": {
+     "rows": 4300,
+     "cards": 1012,
+     "pending": 927.6666666666666,
+     "failed": 0,
+     "wrong_contract": 0,
+     "wrong_tech": 0,
+     "wrong_role": 0,
+     "missed_tech": 0,
+     "missed_role": 1,
+     "wrong": 0,
+     "missed": 1,
+     "errors": 1
+    },
+    "cost_usd": 1.248749152,
+    "input_tokens": 29732122.666666668,
+    "output_tokens": 13750080,
+    "logical_calls": 11633.666666666666,
+    "seconds": 504.22605829131015
+   },
+   "spread": {
+    "cards": 5.291502622129181,
+    "errors": 0.0
+   },
+   "sd": {
+    "errors": 0.0,
+    "phase1_errors": 0.0,
+    "phase2_errors": 0.0,
+    "cards": 5.291502622129181,
+    "cost_per_1k_rows": 0.00020252187150117675,
+    "op_seconds_per_row": 0.003406268786305121
+   },
+   "per_run_cost": [
+    1.2486598740000001,
+    1.247926386,
+    1.2496611960000001
+   ],
+   "latency": "173 / 226 ms",
+   "per_run_cards": [
+    1014,
+    1016,
+    1006
+   ],
+   "request_errors": [
+    {},
+    {},
+    {}
+   ],
+   "requests": [
+    11633,
+    11628,
+    11640
+   ],
+   "dictionary": {
+    "initial": "260",
+    "operation": "71"
+   },
+   "stability_phase2": {
+    "rows": 1224,
+    "changed": 26
+   }
+  },
+  {
+   "cost_per_1k_rows": 0.6871312240310291,
+   "op_seconds_per_row": 2.119540854994804,
+   "label": "A (Jev 구조 흉내)",
+   "prefix": "typo-a",
+   "runs": 3,
+   "threshold": 0.996,
+   "register": 0.99999,
+   "schema": "choice",
+   "b_prompt": null,
+   "mean": {
+    "phase1": {
+     "rows": 3076,
+     "cards": 777.3333333333334,
+     "pending": 730,
+     "failed": 0,
+     "wrong_contract": 8,
+     "wrong_tech": 9,
+     "wrong_role": 3.3333333333333335,
+     "missed_tech": 19.333333333333332,
+     "missed_role": 29.333333333333332,
+     "wrong": 20.333333333333332,
+     "missed": 48.666666666666664,
+     "errors": 69
+    },
+    "phase2": {
+     "rows": 1224,
+     "cards": 236.33333333333334,
+     "pending": 226.33333333333334,
+     "failed": 0,
+     "wrong_contract": 1.3333333333333333,
+     "wrong_tech": 0,
+     "wrong_role": 4.333333333333333,
+     "missed_tech": 8,
+     "missed_role": 10.666666666666666,
+     "wrong": 5.666666666666667,
+     "missed": 18.666666666666668,
+     "errors": 24.333333333333332
+    },
+    "total": {
+     "rows": 4300,
+     "cards": 1013.6666666666666,
+     "pending": 956.3333333333334,
+     "failed": 0,
+     "wrong_contract": 9.333333333333334,
+     "wrong_tech": 9,
+     "wrong_role": 7.666666666666667,
+     "missed_tech": 27.333333333333332,
+     "missed_role": 40,
+     "wrong": 26,
+     "missed": 67.33333333333333,
+     "errors": 93.33333333333333
+    },
+    "cost_usd": 2.954664263333425,
+    "input_tokens": 30006825,
+    "output_tokens": 186581,
+    "logical_calls": 11793,
+    "seconds": 3213.8985946109365
+   },
+   "spread": {
+    "cards": 8.32666399786453,
+    "errors": 8.020806277010642
+   },
+   "sd": {
+    "errors": 8.020806277010642,
+    "phase1_errors": 10.14889156509222,
+    "phase2_errors": 3.0550504633038935,
+    "cards": 8.32666399786453,
+    "cost_per_1k_rows": 0.007043007861163998,
+    "op_seconds_per_row": 0.1070300152957222
+   },
+   "per_run_cost": [
+    2.919919890000096,
+    2.9754713600000877,
+    2.9686015400000914
+   ],
+   "latency": "1,008 / 1,480 ms",
+   "per_run_cards": [
+    1023,
+    1007,
+    1011
+   ],
+   "request_errors": [
+    {
+     "missing_logprob": 21
+    },
+    {
+     "missing_logprob": 8
+    },
+    {
+     "missing_logprob": 6
+    }
+   ],
+   "requests": [
+    11788,
+    11806,
+    11785
+   ],
+   "dictionary": {
+    "initial": "252",
+    "operation": "64"
+   },
+   "stability_phase2": {
+    "rows": 1224,
+    "changed": 65
+   }
+  },
+  {
+   "cost_per_1k_rows": 0.3120783042635691,
+   "op_seconds_per_row": 1.2050712451209165,
+   "label": "B (LLM에 맞춘 구조)",
+   "prefix": "typo-b",
+   "runs": 3,
+   "threshold": 0.99996,
+   "register": 0.999999,
+   "schema": "choice",
+   "b_prompt": "v4",
+   "mean": {
+    "phase1": {
+     "rows": 3076,
+     "cards": 769.6666666666666,
+     "pending": 700.3333333333334,
+     "failed": 0,
+     "wrong_contract": 4.333333333333333,
+     "wrong_tech": 1.6666666666666667,
+     "wrong_role": 0,
+     "missed_tech": 0,
+     "missed_role": 2,
+     "wrong": 6,
+     "missed": 2,
+     "errors": 8
+    },
+    "phase2": {
+     "rows": 1224,
+     "cards": 201.33333333333334,
+     "pending": 186,
+     "failed": 0,
+     "wrong_contract": 0,
+     "wrong_tech": 0.6666666666666666,
+     "wrong_role": 0,
+     "missed_tech": 0,
+     "missed_role": 0,
+     "wrong": 0.6666666666666666,
+     "missed": 0,
+     "errors": 0.6666666666666666
+    },
+    "total": {
+     "rows": 4300,
+     "cards": 971,
+     "pending": 886.3333333333334,
+     "failed": 0,
+     "wrong_contract": 4.333333333333333,
+     "wrong_tech": 2.3333333333333335,
+     "wrong_role": 0,
+     "missed_tech": 0,
+     "missed_role": 2,
+     "wrong": 6.666666666666667,
+     "missed": 2,
+     "errors": 8.666666666666666
+    },
+    "cost_usd": 1.341936708333347,
+    "input_tokens": 14138536.666666666,
+    "output_tokens": 164827,
+    "logical_calls": 8080,
+    "seconds": 1907.0213429167245
+   },
+   "spread": {
+    "cards": 5.291502622129181,
+    "errors": 1.5275252316519468
+   },
+   "sd": {
+    "errors": 1.5275252316519468,
+    "phase1_errors": 1.7320508075688772,
+    "phase2_errors": 0.5773502691896257,
+    "cards": 5.291502622129181,
+    "cost_per_1k_rows": 0.018955251181492928,
+    "op_seconds_per_row": 0.01788230031097176
+   },
+   "per_run_cost": [
+    1.4259797550000244,
+    1.336603880000009,
+    1.263226490000008
+   ],
+   "latency": "1,035 / 1,616 ms",
+   "per_run_cards": [
+    969,
+    977,
+    967
+   ],
+   "request_errors": [
+    {
+     "missing_logprob": 5
+    },
+    {
+     "missing_logprob": 6
+    },
+    {
+     "missing_logprob": 4
+    }
+   ],
+   "requests": [
+    8070,
+    8086,
+    8084
+   ],
+   "dictionary": {
+    "initial": "224",
+    "operation": "50"
+   },
+   "stability_phase2": {
+    "rows": 1224,
+    "changed": 27
+   }
+  },
+  {
+   "cost_per_1k_rows": 0.2970422441860519,
+   "op_seconds_per_row": 1.222919912366274,
+   "label": "C (B + 지시문 맞춤)",
+   "prefix": "typo2-c",
+   "runs": 3,
+   "threshold": 0.999999,
+   "register": 0.9999999,
+   "schema": "choice",
+   "b_prompt": "v5",
+   "mean": {
+    "phase1": {
+     "rows": 3076,
+     "cards": 882.6666666666666,
+     "pending": 789.3333333333334,
+     "failed": 0,
+     "wrong_contract": 1.3333333333333333,
+     "wrong_tech": 0,
+     "wrong_role": 0,
+     "missed_tech": 0,
+     "missed_role": 0,
+     "wrong": 1.3333333333333333,
+     "missed": 0,
+     "errors": 1.3333333333333333
+    },
+    "phase2": {
+     "rows": 1224,
+     "cards": 240,
+     "pending": 217.33333333333334,
+     "failed": 0,
+     "wrong_contract": 0,
+     "wrong_tech": 0,
+     "wrong_role": 0,
+     "missed_tech": 0,
+     "missed_role": 0,
+     "wrong": 0,
+     "missed": 0,
+     "errors": 0
+    },
+    "total": {
+     "rows": 4300,
+     "cards": 1122.6666666666667,
+     "pending": 1006.6666666666666,
+     "failed": 0,
+     "wrong_contract": 1.3333333333333333,
+     "wrong_tech": 0,
+     "wrong_role": 0,
+     "missed_tech": 0,
+     "missed_role": 0,
+     "wrong": 1.3333333333333333,
+     "missed": 0,
+     "errors": 1.3333333333333333
+    },
+    "cost_usd": 1.2772816500000232,
+    "input_tokens": 14670850.666666666,
+    "output_tokens": 161060.33333333334,
+    "logical_calls": 8010.666666666667,
+    "seconds": 1900.4601315692998
+   },
+   "spread": {
+    "cards": 64.66323014923809,
+    "errors": 0.5773502691896257
+   },
+   "sd": {
+    "errors": 0.5773502691896257,
+    "phase1_errors": 0.5773502691896257,
+    "phase2_errors": 0.0,
+    "cards": 64.66323014923809,
+    "cost_per_1k_rows": 0.07783646223401691,
+    "op_seconds_per_row": 0.1016594262359517
+   },
+   "per_run_cost": [
+    1.5046232150000336,
+    1.434274495000035,
+    0.8929472400000011
+   ],
+   "latency": "1,041 / 1,501 ms",
+   "per_run_cards": [
+    1112,
+    1064,
+    1192
+   ],
+   "request_errors": [
+    {
+     "missing_logprob": 47
+    },
+    {
+     "missing_logprob": 35
+    },
+    {
+     "missing_logprob": 111
+    }
+   ],
+   "requests": [
+    8004,
+    8007,
+    8021
+   ],
+   "dictionary": {
+    "initial": "196",
+    "operation": "46"
+   },
+   "stability_phase2": {
+    "rows": 1224,
+    "changed": 120
+   }
+  }
+ ],
+ "calibration": {
+  "curves": {
+   "Jev": [
+    {
+     "t": 0.5,
+     "cards": 303,
+     "errors": 128.66666666666666,
+     "wrong": 97.33333333333333,
+     "missed": 31.333333333333332
+    },
+    {
+     "t": 0.6,
+     "cards": 390.6666666666667,
+     "errors": 104.66666666666667,
+     "wrong": 77.66666666666667,
+     "missed": 27
+    },
+    {
+     "t": 0.7,
+     "cards": 509.6666666666667,
+     "errors": 69.33333333333333,
+     "wrong": 56,
+     "missed": 13.333333333333334
+    },
+    {
+     "t": 0.8,
+     "cards": 683.3333333333334,
+     "errors": 32.666666666666664,
+     "wrong": 29,
+     "missed": 3.6666666666666665
+    },
+    {
+     "t": 0.85,
+     "cards": 785.3333333333334,
+     "errors": 2,
+     "wrong": 1,
+     "missed": 1
+    },
+    {
+     "t": 0.9,
+     "cards": 936.6666666666666,
+     "errors": 1.3333333333333333,
+     "wrong": 1,
+     "missed": 0.3333333333333333
+    },
+    {
+     "t": 0.95,
+     "cards": 1410.3333333333333,
+     "errors": 0,
+     "wrong": 0,
+     "missed": 0
+    }
+   ],
+   "A": [
+    {
+     "t": 0.5,
+     "cards": 141,
+     "errors": 363,
+     "wrong": 129,
+     "missed": 234
+    },
+    {
+     "t": 0.8,
+     "cards": 330,
+     "errors": 229,
+     "wrong": 42,
+     "missed": 187
+    },
+    {
+     "t": 0.9,
+     "cards": 441,
+     "errors": 173,
+     "wrong": 38,
+     "missed": 135
+    },
+    {
+     "t": 0.95,
+     "cards": 540,
+     "errors": 138,
+     "wrong": 32,
+     "missed": 106
+    },
+    {
+     "t": 0.99,
+     "cards": 710,
+     "errors": 75,
+     "wrong": 22,
+     "missed": 53
+    },
+    {
+     "t": 0.996,
+     "cards": 789,
+     "errors": 60,
+     "wrong": 21,
+     "missed": 39
+    },
+    {
+     "t": 0.999,
+     "cards": 887,
+     "errors": 53,
+     "wrong": 18,
+     "missed": 35
+    },
+    {
+     "t": 0.9999,
+     "cards": 1092,
+     "errors": 29,
+     "wrong": 9,
+     "missed": 20
+    },
+    {
+     "t": 0.99999,
+     "cards": 1307,
+     "errors": 16,
+     "wrong": 3,
+     "missed": 13
+    },
+    {
+     "t": 0.999999,
+     "cards": 1531,
+     "errors": 10,
+     "wrong": 3,
+     "missed": 7
+    },
+    {
+     "t": 0.9999999,
+     "cards": 1752,
+     "errors": 7,
+     "wrong": 3,
+     "missed": 4
+    }
+   ],
+   "A_cost": 2.083797620000078,
+   "B": [
+    {
+     "t": 0.5,
+     "cards": 142,
+     "errors": 157,
+     "wrong": 100,
+     "missed": 57
+    },
+    {
+     "t": 0.8,
+     "cards": 209,
+     "errors": 123,
+     "wrong": 74,
+     "missed": 49
+    },
+    {
+     "t": 0.9,
+     "cards": 262,
+     "errors": 95,
+     "wrong": 53,
+     "missed": 42
+    },
+    {
+     "t": 0.95,
+     "cards": 311,
+     "errors": 75,
+     "wrong": 35,
+     "missed": 40
+    },
+    {
+     "t": 0.99,
+     "cards": 416,
+     "errors": 49,
+     "wrong": 24,
+     "missed": 25
+    },
+    {
+     "t": 0.999,
+     "cards": 567,
+     "errors": 20,
+     "wrong": 15,
+     "missed": 5
+    },
+    {
+     "t": 0.9999,
+     "cards": 701,
+     "errors": 14,
+     "wrong": 10,
+     "missed": 4
+    },
+    {
+     "t": 0.99996,
+     "cards": 783,
+     "errors": 11,
+     "wrong": 8,
+     "missed": 3
+    },
+    {
+     "t": 0.99999,
+     "cards": 847,
+     "errors": 6,
+     "wrong": 5,
+     "missed": 1
+    },
+    {
+     "t": 0.999999,
+     "cards": 1018,
+     "errors": 3,
+     "wrong": 3,
+     "missed": 0
+    },
+    {
+     "t": 0.9999999,
+     "cards": 1221,
+     "errors": 3,
+     "wrong": 3,
+     "missed": 0
+    }
+   ],
+   "B_cost": 1.1381603350000313,
+   "C": [
+    {
+     "t": 0.5,
+     "cards": 188,
+     "errors": 76,
+     "wrong": 59,
+     "missed": 17
+    },
+    {
+     "t": 0.8,
+     "cards": 236,
+     "errors": 54,
+     "wrong": 48,
+     "missed": 6
+    },
+    {
+     "t": 0.9,
+     "cards": 268,
+     "errors": 41,
+     "wrong": 39,
+     "missed": 2
+    },
+    {
+     "t": 0.95,
+     "cards": 296,
+     "errors": 31,
+     "wrong": 30,
+     "missed": 1
+    },
+    {
+     "t": 0.99,
+     "cards": 354,
+     "errors": 20,
+     "wrong": 20,
+     "missed": 0
+    },
+    {
+     "t": 0.999,
+     "cards": 434,
+     "errors": 12,
+     "wrong": 12,
+     "missed": 0
+    },
+    {
+     "t": 0.9999,
+     "cards": 517,
+     "errors": 5,
+     "wrong": 5,
+     "missed": 0
+    },
+    {
+     "t": 0.99999,
+     "cards": 611,
+     "errors": 4,
+     "wrong": 4,
+     "missed": 0
+    },
+    {
+     "t": 0.999999,
+     "cards": 791,
+     "errors": 3,
+     "wrong": 3,
+     "missed": 0
+    },
+    {
+     "t": 0.9999999,
+     "cards": 941,
+     "errors": 1,
+     "wrong": 1,
+     "missed": 0
+    }
+   ],
+   "C_cost": 0.9812440700000206
+  },
+  "picks": {
+   "Jev": 0.85,
+   "A": 0.996,
+   "B": 0.99996,
+   "C": 0.999999
+  },
+  "registers": {
+   "Jev": [
+    {
+     "r": 0.9,
+     "registered": 142.66666666666666,
+     "wrong": 1.3333333333333333
+    },
+    {
+     "r": 0.95,
+     "registered": 135.66666666666666,
+     "wrong": 0
+    }
+   ],
+   "A": [
+    {
+     "r": 0.999,
+     "registered": 158,
+     "wrong": 3
+    },
+    {
+     "r": 0.9999,
+     "registered": 150,
+     "wrong": 1
+    },
+    {
+     "r": 0.99999,
+     "registered": 144,
+     "wrong": 0
+    },
+    {
+     "r": 0.999999,
+     "registered": 136,
+     "wrong": 0
+    },
+    {
+     "r": 0.9999999,
+     "registered": 131,
+     "wrong": 0
+    }
+   ],
+   "B": [
+    {
+     "r": 0.999,
+     "registered": 325,
+     "wrong": 6
+    },
+    {
+     "r": 0.9999,
+     "registered": 311,
+     "wrong": 2
+    },
+    {
+     "r": 0.99999,
+     "registered": 302,
+     "wrong": 1
+    },
+    {
+     "r": 0.999999,
+     "registered": 292,
+     "wrong": 0
+    },
+    {
+     "r": 0.9999999,
+     "registered": 279,
+     "wrong": 0
+    }
+   ],
+   "C": [
+    {
+     "r": 0.999,
+     "registered": 332,
+     "wrong": 5
+    },
+    {
+     "r": 0.9999,
+     "registered": 317,
+     "wrong": 3
+    },
+    {
+     "r": 0.99999,
+     "registered": 309,
+     "wrong": 2
+    },
+    {
+     "r": 0.999999,
+     "registered": 299,
+     "wrong": 2
+    },
+    {
+     "r": 0.9999999,
+     "registered": 289,
+     "wrong": 0
+    }
+   ]
+  }
+ }
+}
