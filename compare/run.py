@@ -1,12 +1,15 @@
 """비교 실행기: 질문 파일의 질문마다 우리 검색 방식(검색 에이전트)과 현업 검색 방식(jeve-rag)을 차례로 부르고
 응답과 걸린 시간을 저장한다. 채점은 하지 않는다 (정답은 클러스터에 올리지 않음, 로컬에서 to_predictions.py + score.py).
 
-표준 라이브러리만 쓴다 (비교 pod limits 200m / 128Mi). 동시 요청은 1개, 질문마다 두 서비스를 번갈아 부른다.
+표준 라이브러리만 쓴다 (비교 pod limits 200m / 128Mi). 기본은 질문마다 두 서비스를 번갈아 한 번에 하나씩 부른다.
+--parallel이면 질문마다 두 서비스를 같은 순간에 부르고 둘 다 끝나면 다음 질문으로 간다 (서로 다른 pod라 CPU는 안 겹치고,
+같은 순간의 OpenAI 상태를 함께 겪어 시간 비교가 더 공정해진다. 한 서비스 안에서는 여전히 한 번에 한 질문).
 
     python3 run.py questions_only.jsonl --out results/1207
     환경 변수: INTERNAL_API_TOKEN (app-secrets), AGENT_URL, RAG_URL
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import statistics
@@ -55,6 +58,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=120)
     parser.add_argument("--warmup", type=int, default=1, help="시간 통계에서 뺄 맨 앞 질문 수 (응답은 저장)")
     parser.add_argument("--only", help="쉼표로 질문 ID")
+    parser.add_argument("--parallel", action="store_true", help="질문마다 두 서비스를 동시에 부름")
     args = parser.parse_args()
 
     questions = [json.loads(l) for l in open(args.questions, encoding="utf-8") if l.strip()]
@@ -67,16 +71,22 @@ def main():
     files = {t: open(out / f"{t}_responses.jsonl", "w", encoding="utf-8") for t in targets}
     times = {t: {} for t in targets}   # 질문 ID별 시간 (정상 응답만)
     meta = dict(started=time.strftime("%Y-%m-%d %H:%M:%S"), questions=args.questions, count=len(questions),
-                targets={t: TARGETS[t]("")[0] for t in targets}, warmup=args.warmup, token_set=bool(TOKEN),
+                targets={t: TARGETS[t]("")[0] for t in targets}, warmup=args.warmup, token_set=bool(TOKEN), parallel=args.parallel,
                 questions_by_id={q["id"]: q["question"] for q in questions})
     # 첫 요청 전에 남긴다. 중간에 끊겨도 to_predictions.py가 어떤 질문이 빠졌는지 알 수 있게
     (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
+    def ask(t, question):
+        url, body = TARGETS[t](question)
+        return call(url, body, args.timeout)
+
+    pool = ThreadPoolExecutor(len(targets)) if args.parallel else None
     for n, q in enumerate(questions):
         order = targets if n % 2 == 0 else targets[::-1]   # 질문마다 순서를 바꿔 앞뒤 영향을 고르게
+        if pool:
+            answers = dict(zip(order, pool.map(lambda t: ask(t, q["question"]), order)))
         for t in order:
-            url, body = TARGETS[t](q["question"])
-            status, seconds, payload = call(url, body, args.timeout)
+            status, seconds, payload = answers[t] if pool else ask(t, q["question"])
             files[t].write(json.dumps(dict(id=q["id"], question=q["question"], status=status, seconds=seconds,
                                            response=payload), ensure_ascii=False) + "\n")
             files[t].flush()
@@ -86,6 +96,8 @@ def main():
 
     for f in files.values():
         f.close()
+    if pool:
+        pool.shutdown()
     # 시간은 모든 서비스가 정상 응답한 질문끼리만 비교한다 (실패한 질문이 한쪽에서만 빠지면 다른 문항 집합을 비교하게 됨)
     common = set.intersection(*(set(v) for v in times.values())) if times else set()
     summary = {}
