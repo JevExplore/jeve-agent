@@ -29,22 +29,22 @@
 {"id": "Q29", "question": "반도체 같은 하이테크 제조 프로젝트는 해 봤지만 하이닉스 프로젝트는 안 해 본 사람은?"}
 {"id": "Q30", "question": "MS-SQL은 써 봤지만 MySQL은 한 번도 안 써 본 사람은?"}
 {"id": "Q31", "question": "PMO는 해 봤지만 PM은 해 본 적 없는 사람은?"}
-{"id": "Q32", "question": "JavaScript보다 TypeScript를 더 오래 쓴 사람은?"}
-{"id": "Q33", "question": "SKB 프로젝트를 두 번 이상 했고, SKT 프로젝트보다 SKB 프로젝트를 더 많이 한 사람은?"}
-{"id": "Q34", "question": "Telco서비스운영팀 김혜원과 같이 일해 본 사람은?"}
-{"id": "Q35", "question": "전문 Infra 그룹 강혜경과 SK하이닉스 프로젝트에서 같이 일해 본 사람은?"}
-{"id": "Q36", "question": "Cloud인프라팀 김병철과 같이 일해 본 사람 중 2027년 4월에 투입 가능하고 AWS를 써 본 사람은?"}
-{"id": "Q37", "question": "해외사업담당 이슬기와 가장 많이 같이 일한 3명은?"}
-{"id": "Q38", "question": "AX Process제조3팀 이정훈과 같이 일해 본 사람 중 2027년 2월에 투입 가능한 사람은?"}
-{"id": "Q39", "question": "하이닉스 프로젝트에서 Python을 써 본 사람은?"}
-{"id": "Q40", "question": "SK하이닉스 미국법인 프로젝트를 해 본 사람은?"}
-{"id": "Q41", "question": "SK이노베이션 TERAVO 전사 ERP 재구축에 1년 넘게 있었던 사람은?"}
-{"id": "Q42", "question": "2012년에 KT 프로젝트를 했던 사람은?"}
-{"id": "Q43", "question": "Kafka를 보유 기술로 적었지만 프로젝트에서는 써 본 적 없는 사람은?"}
-{"id": "Q44", "question": "정보관리기술사 자격증이 있는 사람은?"}
-{"id": "Q45", "question": "CKA 자격증이 있고 쿠버네티스를 프로젝트에서 써 본 사람은?"}
-{"id": "Q46", "question": "지금 반도체MES팀에 있는 사람은?"}
-{"id": "Q47", "question": "올해의 PL 상을 받은 적 있는 사람은?"}
-{"id": "Q48", "question": "판교 근처에 사는 개발자는?"}
-{"id": "Q49", "question": "일본어로 업무가 가능한 PL은?"}
-{"id": "Q50", "question": "희망 연봉이 6천만 원 이하인 PM은?"}
+{"id": "Q32", "question": "DBA를 해 봤거나 MongoDB를 써 본 사람은?"}
+{"id": "Q33", "question": "JavaScript보다 TypeScript를 더 오래 쓴 사람은?"}
+{"id": "Q34", "question": "SKB 프로젝트를 두 번 이상 했고, SKT 프로젝트보다 SKB 프로젝트를 더 많이 한 사람은?"}
+{"id": "Q35", "question": "Telco서비스운영팀 김혜원과 같이 일해 본 사람은?"}
+{"id": "Q36", "question": "전문 Infra 그룹 강혜경과 SK하이닉스 프로젝트에서 같이 일해 본 사람은?"}
+{"id": "Q37", "question": "Cloud인프라팀 김병철과 같이 일해 본 사람 중 2027년 4월에 투입 가능하고 AWS를 써 본 사람은?"}
+{"id": "Q38", "question": "해외사업담당 이슬기와 가장 많이 같이 일한 3명은?"}
+{"id": "Q39", "question": "AX Process제조3팀 이정훈과 같이 일해 본 사람 중 2027년 2월에 투입 가능한 사람은?"}
+{"id": "Q40", "question": "하이닉스 프로젝트에서 Python을 써 본 사람은?"}
+{"id": "Q41", "question": "SK하이닉스 미국법인 프로젝트를 해 본 사람은?"}
+{"id": "Q42", "question": "SK이노베이션 TERAVO 전사 ERP 재구축에 1년 넘게 있었던 사람은?"}
+{"id": "Q43", "question": "2012년에 KT 프로젝트를 했던 사람은?"}
+{"id": "Q44", "question": "Kafka를 보유 기술로 적었지만 프로젝트에서는 써 본 적 없는 사람은?"}
+{"id": "Q45", "question": "정보관리기술사 자격증이 있는 사람은?"}
+{"id": "Q46", "question": "CKA 자격증이 있고 쿠버네티스를 프로젝트에서 써 본 사람은?"}
+{"id": "Q47", "question": "지금 반도체MES팀에 있는 사람은?"}
+{"id": "Q48", "question": "올해의 PL 상을 받은 적 있는 사람은?"}
+{"id": "Q49", "question": "AX ERP사업개발3팀 김지영과 2024년 이후에 같이 일해 본 사람은?"}
+{"id": "Q50", "question": "2009년에 입사한 김민수와 2020년 이후에 같이 일해 본 사람은?"}
