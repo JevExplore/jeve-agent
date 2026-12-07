@@ -11,8 +11,9 @@
 
 ## 코드 및 배포 구조
 
-- 서비스 코드(`rag_baseline`, `Dockerfile`)는 정규화 파트에서 이전 예정
-- 코드 이전 시 `Dockerfile`에 숫자 UID를 지정할 것(예: `USER 10001:10001`). `runAsNonRoot: true`라 `USER app`처럼 이름만 두면 kubelet이 비루트 여부를 확인하지 못해 컨테이너 시작을 거부함
+- 서비스 코드는 `app/`, 이미지는 루트 `Dockerfile`. 정규화 파트 로컬 `rag_baseline`에서 옮겨 옴
+- `Dockerfile`은 숫자 UID(`USER 10001:10001`)로 둠. `runAsNonRoot: true`라 `USER app`처럼 이름만 두면 kubelet이 비루트 여부를 확인하지 못해 컨테이너 시작을 거부함
+- 저장소는 이미지 기본값 `RAG_STORE_BACKEND=pgvector`로 RDS `rag` 스키마를 씀. 접속 정보는 `rag-rds` 시크릿의 `PG*` 값. 테이블(`rag.document`, `rag.chunk`)은 서비스가 처음 뜰 때 직접 만듦
 - `Dockerfile`이 없는 상태에서는 `deploy.yml`이 빌드·배포를 건너뛰도록 가드해 둠
 - 이미지 태그: `rag-<commit_sha>-<run_id>-<run_attempt>`
 - 컨테이너 시작 시 `initContainer`(`fetch-raw`)가 S3 `n_data/n_raw/` 원천 파일만 `/data/n_raw`에 동기화하고, 앱 컨테이너는 읽기 전용으로 마운트함
@@ -24,3 +25,27 @@
 2. EKS(`p2-3`) 기존 리소스: `s3-access` ServiceAccount, `s3-config` ConfigMap, `app-secrets` Secret(`OPENAI_API_KEY`, `INTERNAL_API_TOKEN`)
 3. EKS(`p2-3`) 신규 Secret: `rag-rds`(`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE=require`)
 4. RDS: `rag` 스키마 및 전용 계정(`p23_rag_app`, `CONNECTION LIMIT 5`, `search_path = rag, public`)
+
+## 서비스 구성
+
+| 단계 | 내용 |
+|---|---|
+| 적재 | 원천(`/data/n_raw`)을 사람마다 섹션 5~7개 덩어리로 나눔 → `text-embedding-3-large`(1536차원) → `rag.chunk` |
+| 검색 | 질문에서 검색어 1~3개 → BM25(단어, 글자 2-gram) + 벡터(`<#>`)를 RRF로 합침 → 덩어리 상위 120개 → 후보 60명 |
+| 판단 | 후보마다 `gpt-6-sol` 한 번(요약 + 걸린 덩어리, 최대 12,000자). 동시 호출 수는 `RAG_WORKERS` |
+| reranker | 쓰지 않음(GPU 없음). 코드는 남아 있지만 이미지에 의존성을 넣지 않아 꺼진 상태 |
+
+| API | 내용 |
+|---|---|
+| `GET /health` | 상태, 모델, 적재된 사람 수와 덩어리 수 |
+| `POST /rag/ingest` | 본문 `{}`면 전부 적재, `{"only": ["V0201"]}`면 그 사람만. 내용이 같은 사람은 건너뜀 |
+| `POST /rag/search` | `{"question": "..."}`. 답(`people`, `count`, `answer_text`), 후보별 판단과 근거 행, 단계별 시간(`timings`), 토큰(`usage`) |
+
+첫 배포 직후에는 `rag` 스키마가 비어 있어 `/health`가 `people: 0`으로 뜸. 적재는 한 번 직접 부름(200명 약 1분)
+
+```bash
+kubectl -n p2-3 run rag-check --rm -it --image=curlimages/curl --restart=Never -- \
+  sh -c "curl -s -X POST jeve-rag:8100/rag/ingest -H 'Content-Type: application/json' -d '{}' && curl -s jeve-rag:8100/health"
+```
+
+로컬 실행은 `.env.example`을 `.env`로 복사해 채우고 `uvicorn app.main:app --port 8100`. `RAG_STORE_BACKEND`를 비우면 로컬 SQLite(`output/rag.sqlite`)를 씀
