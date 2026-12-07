@@ -18,6 +18,7 @@ from .openai_client import embed, structured
 from .textindex import BM25, tokenize
 
 ROW_LINE = re.compile(r"^\| (V\d{4}-\d{3}) \| ([^|]*) \| ([^|]*) \|", re.M)
+CURRENT_TEAM_LINE = re.compile(r"^- ([^|\n]*) \| [^|\n]* ~ 현재 \|", re.M)
 
 
 class Searcher:
@@ -91,9 +92,9 @@ class Searcher:
             _, _, details = summary.partition("\n")
             name_line, _, details = details.partition("\n")
             if name_line == f"이름: {name}":
-                team_line, _, remaining = details.partition("\n")
+                _, _, remaining = details.partition("\n")
                 hire_line, _, _ = remaining.partition("\n")
-                candidates[pid] = team_line, hire_line
+                candidates[pid] = indices, hire_line
         if len(candidates) <= 1:
             return next(iter(candidates), None), False
 
@@ -110,9 +111,13 @@ class Searcher:
             return None, True
 
         possible = []
-        for pid, (team_line, hire_line) in candidates.items():
-            _, _, current_team = team_line.partition("현재 팀: ")
-            team_value = "".join(current_team.split())
+        for pid, (indices, hire_line) in candidates.items():
+            teams = {
+                "".join(value.split())
+                for i in indices if self.chunks[i]["section"] == "경력"
+                for value in CURRENT_TEAM_LINE.findall(self.chunks[i]["text"]) if value.strip()
+            } if has_team else set()
+            team_value = next(iter(teams)) if len(teams) == 1 else ""
             hire_value = hire_line.partition(", 회사 입사: ")[2].strip()
             hire_year = hire_value if re.fullmatch(r"[1-9][0-9]{3}", hire_value) else ""
             if re.fullmatch(r"[0-9]{8}", hire_value):

@@ -32,6 +32,28 @@ class SearchAnchorTest(unittest.TestCase):
             ("V0002", False),
         )
 
+    def test_past_team_in_summary_is_not_current_team_evidence(self):
+        self.second["career_history"][0]["end_date"] = "20201130"
+        self.store.load.return_value = person_chunks(self.first) + person_chunks(self.second)
+        self.searcher.reload()
+        self.assertEqual(
+            self.searcher.resolve_person("테스트 인물", "플랫폼팀", "플랫폼팀 테스트 인물 님과 같이 일한 사람"),
+            (None, True),
+        )
+
+    def test_conflicting_active_teams_are_not_current_team_evidence(self):
+        self.second["career_history"].append({"team_name": "새 팀", "end_date": "현재"})
+        self.store.load.return_value = person_chunks(self.first) + person_chunks(self.second)
+        self.searcher.reload()
+        self.assertEqual(
+            self.searcher.resolve_person("테스트 인물", "플랫폼팀", "플랫폼팀 테스트 인물 님과 같이 일한 사람"),
+            (None, True),
+        )
+        self.assertEqual(
+            self.searcher.resolve_person("테스트 인물", "", "09년에 입사한 테스트 인물 님과 같이 일한 사람"),
+            ("V0002", False),
+        )
+
     def test_company_hire_year_uses_company_field(self):
         for year in ("09", "2009"):
             with self.subTest(year=year):
