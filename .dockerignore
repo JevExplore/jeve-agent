@@ -5,3 +5,4 @@ k8s
 .env
 .env.*
 __pycache__/
+compare
