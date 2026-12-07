@@ -1,0 +1,56 @@
+"""FastAPI 서비스.
+
+    output/.venv/bin/uvicorn app.main:app --port 8100
+
+POST /rag/search  {"question": "...", "expand": true, "top_people": 40, "rerank": false}   (rerank를 빼면 RAG_RERANK 값)
+POST /rag/ingest  {"only": ["V0009"]}   (생략하면 전부, 내용이 같은 사람은 건너뜀)
+GET  /health
+"""
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+from .config import AS_OF, EMBED_MODEL, LLM_MODEL, RERANK, RERANK_MODEL, TOP_PEOPLE
+from . import rerank
+from .ingest import ingest
+from .search import Searcher
+from .store import open_store
+
+app = FastAPI(title="JevE 현업 방식 기준선 (LLM + Hybrid RAG)")
+store = open_store()
+searcher = Searcher(store)
+if RERANK:   # 켜 두면 시작할 때 모델을 미리 불러온다 (첫 질문 시간에 모델 불러오는 시간이 섞이지 않게)
+    rerank.model()
+
+
+class SearchRequest(BaseModel):
+    question: str
+    expand: bool = True
+    top_people: int = TOP_PEOPLE
+    rerank: bool = RERANK
+
+
+class IngestRequest(BaseModel):
+    only: list[str] | None = None
+
+
+@app.get("/health")
+def health(warm: bool = False):
+    if warm and rerank.available():   # 비교 실행기가 reranker판을 재기 전에 모델을 미리 불러 둔다
+        rerank.model()
+    return dict(status="ok", as_of=AS_OF, llm=LLM_MODEL, embedding=EMBED_MODEL, rerank_default=RERANK, rerank_available=rerank.available(),
+                reranker=RERANK_MODEL, **store.counts())
+
+
+@app.post("/rag/search")
+def search(request: SearchRequest):
+    if request.rerank and not rerank.available():
+        raise HTTPException(400, "reranker가 이 서버에 없다 (requirements-rerank.txt). rerank=false로 부르거나 이미지에 넣어 다시 배포")
+    return searcher.search(request.question, expand=request.expand, top_people=request.top_people,
+                           use_rerank=request.rerank)
+
+
+@app.post("/rag/ingest")
+def reingest(request: IngestRequest):
+    result = ingest(store, request.only, log=lambda *_: None)
+    searcher.reload()
+    return result
