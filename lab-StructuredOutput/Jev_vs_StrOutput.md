@@ -61,4 +61,4 @@
 ## 부록 (발표에서 빼는 것)
 
 - 보고서: `report/structured_output_보고서_1205_오타.md` (비교 방법, 기준 고르기, 전체 표, 오류 목록, 한계). Word는 같은 폴더 docx
-- 코드, 실행 설정, 숫자: `structured/`, `results/` (`README.md` 참고)
+- 코드, 실행 설정, 숫자: `structured/`, `results/` (레포 루트 `README.md` 참고)

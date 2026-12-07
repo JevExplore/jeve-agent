@@ -1,26 +1,100 @@
-# jeve-agent (`jeve-rag`)
+# lab-StructuredOutput
 
-현업 검색 방식(Hybrid RAG) 비교 서비스 `jeve-rag`를 배포하는 저장소. 관련 작업은 `JevExplore/jeve-jev#83`에서 관리함.
+> lab 브랜치. main에 머지하지 않고 이 브랜치에 실험 기록만 둠. 파일은 모두 `lab-StructuredOutput/` 안에 있음.
 
-## 저장소 이름을 `jeve-agent`로 유지하는 이유
+이력 정규화 판정기를 Jev 대신 OpenAI Structured Outputs(gpt-6-luna)로 바꿔도 되는지 본 실험. 2026-11-26 ~ 12-05, 오타 원문(d_raw) 판이 최종.
 
-- EKS 배포용 GitHub OIDC 신뢰 정책이 사전에 등록된 6개 저장소의 `main` 브랜치에만 허용됨
-- 저장소 이름을 `jeve-rag`로 바꾸거나 새 저장소를 만들면 OIDC subject가 달라져 배포 권한을 받을 수 없음
-- 일회성 비교용 배포라 저장소 이름은 `jeve-agent`를 유지하고, 쿠버네티스 리소스(Deployment, Service, ConfigMap) 이름만 `jeve-rag`로 둠
-- 클러스터 내부 호출 주소는 `http://jeve-rag:8100`
+결론: 잘 다듬은 OpenAI 판정기(C)도 오류는 Jev와 비슷함(회당 1.3건 대 1.0건). 대신 C는 돌릴 때마다 카드 수가 크게 흔들리고(±65장 대 ±5장) 행당 3.7배 느림. 판정기는 Jev 유지.
 
-## 코드 및 배포 구조
+## 결과 (오타 원문 4,300행, 3회 평균)
 
-- 서비스 코드(`rag_baseline`, `Dockerfile`)는 정규화 파트에서 이전 예정
-- 코드 이전 시 `Dockerfile`에 숫자 UID를 지정할 것(예: `USER 10001:10001`). `runAsNonRoot: true`라 `USER app`처럼 이름만 두면 kubelet이 비루트 여부를 확인하지 못해 컨테이너 시작을 거부함
-- `Dockerfile`이 없는 상태에서는 `deploy.yml`이 빌드·배포를 건너뛰도록 가드해 둠
-- 이미지 태그: `rag-<commit_sha>-<run_id>-<run_attempt>`
-- 컨테이너 시작 시 `initContainer`(`fetch-raw`)가 S3 `n_data/n_raw/` 원천 파일만 `/data/n_raw`에 동기화하고, 앱 컨테이너는 읽기 전용으로 마운트함
-- 팀 CPU limits 쿼터(8코어) 여유를 맞추기 위해 `replicas: 1`, `strategy: Recreate`, `requests: 200m / 512Mi`, `limits: 500m / 1Gi`로 설정함
+![구조](lab-StructuredOutput/Jev_vs_StrOutput/00_구조.png)
 
-## 배포 전 필요한 설정
+| | Jev | A | B | C |
+| --- | --- | --- | --- | --- |
+| 카드 없이 잘못 들어간 오류 (회당) | **1.0** | 93.3 | 8.7 | 1.3 |
+| 그중 운영 구간 | 1.0 | 24.3 | 0.7 | **0** |
+| 사람이 볼 카드 (회당) | 1,012 ±5 | 1,014 ±8 | **971** ±5 | 1,123 ±65 |
+| 행당 처리 시간 (운영 구간) | **0.33초** | 2.12초 | 1.21초 | 1.22초 |
+| 1,000행당 비용 | **$0.29** | $0.69 | $0.31 | $0.30 |
+| 3회 결과가 달라진 행 (운영 구간) | **2.1%** | 5.3% | 2.2% | 9.8% |
 
-1. GitHub 저장소 변수(Settings -> Variables -> Actions): `AWS_ROLE_ARN`
-2. EKS(`p2-3`) 기존 리소스: `s3-access` ServiceAccount, `s3-config` ConfigMap, `app-secrets` Secret(`OPENAI_API_KEY`, `INTERNAL_API_TOKEN`)
-3. EKS(`p2-3`) 신규 Secret: `rag-rds`(`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE=require`)
-4. RDS: `rag` 스키마 및 전용 계정(`p23_rag_app`, `CONNECTION LIMIT 5`, `search_path = rag, public`)
+![성능](lab-StructuredOutput/Jev_vs_StrOutput/01_성능.png)
+
+![흔들림](lab-StructuredOutput/Jev_vs_StrOutput/02_흔들림.png)
+
+- A, B는 오류가 많아 탈락. Jev와 C는 오류 1건 안팎으로 정확도 차이 없음
+- C는 OpenAI가 로그 확률을 빼먹고 준 응답(회당 0~111건)이 카드로 가면서 회차마다 카드 수가 흔들림
+- 자세한 방법, 오류 목록, 한계는 [보고서](lab-StructuredOutput/report/structured_output_보고서_1205_오타.md)
+
+## 폴더
+
+| 위치 | 내용 |
+| --- | --- |
+| [`lab-StructuredOutput/Jev_vs_StrOutput.md`](lab-StructuredOutput/Jev_vs_StrOutput.md) | 발표용 요약. 결론, 말할 거리, 예상 질문 |
+| [`lab-StructuredOutput/Jev_vs_StrOutput/`](lab-StructuredOutput/Jev_vs_StrOutput/) | 발표 그림 3장: 구조, 성능, 흔들림 |
+| [`lab-StructuredOutput/report/`](lab-StructuredOutput/report/) | 보고서 전체(md, docx)와 보고서 그림 3장 |
+| [`lab-StructuredOutput/structured/`](lab-StructuredOutput/structured/) | 실험 코드: 판정기 A, B, C, 실행, 채점, 그림 |
+| [`lab-StructuredOutput/results/numbers.json`](lab-StructuredOutput/results/numbers.json) | 보고서 표에 쓴 숫자 (`final_report --typo --numbers` 출력) |
+| [`lab-StructuredOutput/results/runs.json`](lab-StructuredOutput/results/runs.json) | 실행 24개의 설정, 모델, 요청 수, 걸린 시간 |
+
+실행 원본(요청, 응답 기록, 회당 20~45MB, 전체 약 700MB)은 용량 때문에 올리지 않음. 숫자는 그 기록에서 다시 계산한 것이고 필요하면 따로 공유함.
+
+## 판정기
+
+| 이름 | 질문 구조 | 지시문 | 확정 / 등록 기준 |
+| --- | --- | --- | --- |
+| Jev | 조각마다 한 번 묻기, 엉킨 칸은 한 표현씩 루프 | 영어 v2.2(기술, 역할), cp4(고객사, 프로젝트) | 0.85 / 0.95 |
+| A | Jev와 같음 | Jev 지시문 한국어 번역 | 0.996 / 0.99999 |
+| B | 칸 하나를 한 번에, 표현마다 보기 코드 하나 | Jev 조각 질문 규칙 그대로 (v4) | 0.99996 / 0.999999 |
+| C | B와 같음 | B + LLM 맞춤 규칙 (v5) | 0.999999 / 0.9999999 |
+
+- OpenAI는 보기 코드(001~999, 토큰 하나)만 답하게 하고 그 토큰의 로그 확률로 판정함. 모델이 적는 확신도는 안 씀
+- 기준은 깨끗한 원문 초기 구간 3,076행에서 카드 수가 Jev(0.85, 785장)와 같아지게 판정기마다 고름(`cal2-*`, `full-jev-*`). 오타 원문에도 그대로 씀
+
+## 실행 환경
+
+- 로컬 노트북(macOS, Python 3.10 이상)에서 돌림. 판정만 API 호출, 나머지(사전, 분기, User2 흉내, 채점)는 로컬
+- 데이터: n_data 4,300행에 옆 키 오타를 칸마다 2% 넣은 d_raw(344칸). 2022년까지 시작한 3,076행은 초기 적재, 2023년부터 1,224행은 운영(한 건씩)
+- 엔진: `jeve-jev`의 `jev_loop` (커밋 `49aeeb5`), 시작 사전 0.3.1. 기준일 20261201, 초기 구간 동시 처리 12
+- Jev: `jev-1.14.0`. 회당 요청 약 11,600번(행당 2.7번), 요청당 입력 약 2,600토큰, 요청 p50 약 0.17초
+- C: `gpt-6-luna`, `reasoning_effort=none`, strict JSON 스키마, 로그 확률 켬. 회당 요청 약 8,000번(행당 1.9번), 요청당 입력 약 1,800토큰, 요청 p50 약 1.0초
+- 비용은 기록된 토큰 × 2026-11-26 표준 요금. 4,300행 한 번에 Jev 약 $1.25, C 약 $1.3
+- 같은 설정으로 Jev와 C는 3회를 두 번(`typo-*`, `typo2-*`), A와 B는 한 번 돌림. 보고서 표는 Jev, C 나중 3회
+
+## 다시 돌리기
+
+코드는 `jeve-jev` 작업 트리 루트에 `structured/`를 두고 돌림(`jev_loop`를 import함).
+
+```bash
+cd jeve-jev && git checkout 49aeeb5
+cp -r <이 레포>/lab-StructuredOutput/structured ./structured
+python3 -m venv output/.venv && source output/.venv/bin/activate
+pip install -r structured/requirements.txt
+export TYPESAFE_API_KEY=... OPENAI_API_KEY=...   # .env로 넣어도 됨, 커밋 금지
+export JEVE_DATA_DIR=<n_data 폴더>
+```
+
+`--data-dir`에는 raw만 d_raw로 바꾼 폴더를 줌(raw → `n_data/d_raw`, master, normalized, after는 n_data 그대로 링크).
+
+```bash
+# Jev 3회 (약 $3.8)
+python -m structured.run --provider jev --data-dir <d_raw 폴더> --typos <n_data>/after/gold/d_raw_typos.jsonl \
+  --threshold 0.85 --register 0.95 --runs 3 --name typo2-jev
+# C 3회 (약 $2.7~4.5)
+python -m structured.run --provider openai --lang ko --mode b --b-prompt v5 --choice-only --signal logprob --logprobs \
+  --data-dir <d_raw 폴더> --typos <n_data>/after/gold/d_raw_typos.jsonl \
+  --threshold 0.999999 --register 0.9999999 --runs 3 --name typo2-c
+```
+
+A는 `--mode a --b-prompt` 없이 기준 0.996 / 0.99999, B는 `--b-prompt v4`에 기준 0.99996 / 0.999999. 돌리면 비용이 드니 필요할 때만.
+
+보고서 그림과 숫자는 API를 부르지 않음(`output/`에 실행 결과가 있어야 함).
+
+```bash
+PYTHONPATH=. python -m structured.final_report --typo <그림 저장 폴더>
+PYTHONPATH=. python -m structured.final_report --typo --numbers
+python -m unittest discover -s structured -p "test_*.py"
+```
+
+발표 그림 3장은 `lab-StructuredOutput/structured/summary_charts.py`, `lab-StructuredOutput/structured/summary_diagram.py` (숫자를 코드에 적어 둔 그림, 저장 폴더를 인자로 줌). 그림은 headless Chrome으로 찍음(macOS Chrome 경로가 코드에 있음).
