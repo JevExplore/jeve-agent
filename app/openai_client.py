@@ -44,9 +44,17 @@ def embed(texts, batch=64):
         with _lock:
             USAGE["embed_calls"] += 1
             USAGE["embed_tokens"] += response.usage.total_tokens
-        vectors += [d.embedding for d in response.data]
-    matrix = np.asarray(vectors, dtype=np.float32)
-    return matrix / np.maximum(np.linalg.norm(matrix, axis=1, keepdims=True), 1e-12)
+        ordered = sorted(response.data, key=lambda item: item.index)
+        if [item.index for item in ordered] != list(range(len(part))):
+            raise ValueError("임베딩 응답 인덱스가 요청과 일치하지 않습니다.")
+        vectors.extend(item.embedding for item in ordered)
+    matrix = np.asarray(vectors, dtype=np.float32) if vectors else np.empty((0, EMBED_DIM), dtype=np.float32)
+    if matrix.shape != (len(texts), EMBED_DIM) or not np.isfinite(matrix).all():
+        raise ValueError("임베딩 응답의 개수, 차원 또는 값이 유효하지 않습니다.")
+    norms = np.linalg.norm(matrix, axis=1, keepdims=True)
+    if not np.isfinite(norms).all() or np.any(norms == 0):
+        raise ValueError("정규화할 수 없는 임베딩 응답입니다.")
+    return matrix / norms
 
 
 def structured(name, schema, system, user, usage=None):
