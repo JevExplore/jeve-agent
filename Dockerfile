@@ -1,7 +1,7 @@
 # jeve-rag: 현업 검색 방식(Hybrid RAG) 비교 서비스. reranker 없이 빌드 (팀 클러스터에 GPU 없음)
 FROM python:3.12-slim
 WORKDIR /app
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 \
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 HOME=/tmp \
     RAG_STORE_BACKEND=pgvector
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
