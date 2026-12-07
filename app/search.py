@@ -17,8 +17,17 @@ from .config import CONTEXT_CHARS, LLM_MODEL, QUERY_QUOTA, RERANK, RERANK_POOL, 
 from .openai_client import embed, structured
 from .textindex import BM25, tokenize
 
-ROW_LINE = re.compile(r"^\| (V\d{4}-\d{3}) \| ([^|]*) \| ([^|]*) \|", re.M)
+ROW_LINE = re.compile(r"^\| (V[0-9]{4,}-[0-9]{3,}) \| ([^|]*) \| ([^|]*) \|", re.M)
 CURRENT_TEAM_LINE = re.compile(r"^- ([^|\n]*) \| [^|\n]* ~ 현재 \|", re.M)
+
+
+def grounded_rows(row_ids, chunks):
+    available = {
+        row_id
+        for chunk in chunks for row_id in chunk["row_ids"]
+        if row_id.startswith(chunk["person_id"] + "-")
+    }
+    return list(dict.fromkeys(row_id for row_id in row_ids if row_id in available))
 
 
 class Searcher:
@@ -68,18 +77,17 @@ class Searcher:
         order = sorted(score, key=lambda p: -score[p])[:n]
         return [(p, round(score[p], 5), hits[p]) for p in order]
 
-    def context(self, person_id, hit_indices, limit=CONTEXT_CHARS):
-        """후보 한 명에게 보여 줄 글: 프로필 요약 + 검색에 걸린 덩어리 (순서대로, 길이 상한)."""
-        summary = next(i for i in self.by_person[person_id] if self.chunks[i]["section"] == "프로필 요약")
-        picked = [summary] + sorted(set(hit_indices) - {summary})
-        out, size = [], 0
-        for i in picked:
-            text = self.chunks[i]["text"]
-            if size + len(text) > limit and out:
+    def context_chunks(self, indices, limit, keep_first=False):
+        """길이 상한 안에서 모델에 실제로 보여 줄 덩어리."""
+        selected, size = [], 0
+        for i in indices:
+            chunk = self.chunks[i]
+            length = len(chunk["text"])
+            if size + length > limit and (selected or not keep_first):
                 break
-            out.append(text)
-            size += len(text)
-        return "\n\n".join(out)
+            selected.append(chunk)
+            size += length
+        return selected
 
     def resolve_person(self, name, team, question):
         """(기준 인물 ID, 동명이인 판별 불가). 단일 이름이거나 단서가 한 명만 가리킬 때 확정한다."""
@@ -211,10 +219,13 @@ class Searcher:
 
             def judge(candidate):
                 pid, score, hits = candidate
+                summary = next(i for i in self.by_person[pid] if self.chunks[i]["section"] == "프로필 요약")
+                indices = [summary] + sorted(set(hits) - {summary})
+                shown = self.context_chunks(indices, CONTEXT_CHARS, keep_first=True)
+                body = "\n\n".join(chunk["text"] for chunk in shown)
                 verdict = structured("judge", prompts.JUDGE_SCHEMA, prompts.JUDGE_SYSTEM + rule,
-                                     head + f"\n판단할 사람({pid})의 프로필 일부:\n{self.context(pid, hits)}", usage)
-                # 근거는 판단받는 사람의 행만 (기준 인물의 행이 섞여 들어오면 채점이 틀어진다)
-                verdict["evidence_rows"] = [r for r in verdict["evidence_rows"] if r.startswith(pid + "-")]
+                                     head + f"\n판단할 사람({pid})의 프로필 일부:\n{body}", usage)
+                verdict["evidence_rows"] = grounded_rows(verdict["evidence_rows"], shown)
                 return dict(person_id=pid, score=round(float(score), 5), **verdict)
 
             with ThreadPoolExecutor(WORKERS) as pool:
@@ -226,20 +237,17 @@ class Searcher:
             result["candidate_ids"] = [c[0] for c in candidates]   # 검색 탓과 판단 탓을 나눠 세려고
             result["answer_text"] = f"{len(result['people'])}명" + (f" (판단 보류 {len(result['uncertain'])}명)" if result["uncertain"] else "")
         else:
-            if anchor_id:   # 특정 인물에 대한 질문이면 그 사람의 덩어리 전부
-                texts = [self.chunks[i]["text"] for i in self.by_person[anchor_id]]
-            else:
-                texts = [self.chunks[i]["text"] for i in top[:20]]
-            body, size = [], 0
-            for text in texts:
-                if size + len(text) > 30000:
-                    break
-                body.append(text)
-                size += len(text)
+            indices = self.by_person[anchor_id] if anchor_id else top[:20]
+            shown = self.context_chunks(indices, 30000)
+            body = "\n\n".join(chunk["text"] for chunk in shown)
             answer = structured("answer", prompts.ANSWER_SCHEMA, prompts.ANSWER_SYSTEM + rule,
-                                f"질문: {question}\n\n프로필 일부:\n" + "\n\n".join(body), usage)
+                                f"질문: {question}\n\n프로필 일부:\n{body}", usage)
+            shown_people = {chunk["person_id"] for chunk in shown}
+            person_ids = dict.fromkeys(pid for pid in answer["person_ids"] if pid in shown_people)
+            for item in answer["items"]:
+                item["evidence_rows"] = grounded_rows(item["evidence_rows"], shown)
             result.update(answer_text=answer["answer_text"], items=answer["items"],
-                          people=[dict(person_id=p) for p in answer["person_ids"]])
+                          people=[dict(person_id=pid) for pid in person_ids])
         timings["judge_or_answer"] = time.perf_counter() - t
         timings["total"] = time.perf_counter() - started
         result["timings"] = {k: round(v, 3) for k, v in timings.items()}
