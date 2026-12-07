@@ -3,10 +3,14 @@
     output/.venv/bin/uvicorn app.main:app --port 8100
 
 POST /rag/search  {"question": "...", "expand": true, "top_people": 40, "rerank": false}   (rerank를 빼면 RAG_RERANK 값)
-POST /rag/ingest  {"only": ["V0009"]}   (생략하면 전부, 내용이 같은 사람은 건너뜀)
+POST /rag/ingest  {"only": ["V0009"]}   (본문을 생략하면 전부, 내용이 같은 사람은 건너뜀)
 GET  /health
+INTERNAL_API_TOKEN이 있으면 /rag/* 는 X-Internal-Token 헤더가 같아야 한다 (/health는 검사 안 함)
 """
-from fastapi import FastAPI, HTTPException
+import hmac
+import os
+
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
 from .config import AS_OF, EMBED_MODEL, LLM_MODEL, RERANK, RERANK_MODEL, TOP_PEOPLE
@@ -14,6 +18,14 @@ from . import rerank
 from .ingest import ingest
 from .search import Searcher
 from .store import open_store
+
+TOKEN = os.getenv("INTERNAL_API_TOKEN", "")
+
+
+def check_token(x_internal_token: str = Header(default="")):
+    if TOKEN and not hmac.compare_digest(x_internal_token, TOKEN):
+        raise HTTPException(401, "X-Internal-Token이 맞지 않는다")
+
 
 app = FastAPI(title="JevE 현업 방식 기준선 (LLM + Hybrid RAG)")
 store = open_store()
@@ -41,7 +53,7 @@ def health(warm: bool = False):
                 reranker=RERANK_MODEL, **store.counts())
 
 
-@app.post("/rag/search")
+@app.post("/rag/search", dependencies=[Depends(check_token)])
 def search(request: SearchRequest):
     if request.rerank and not rerank.available():
         raise HTTPException(400, "reranker가 이 서버에 없다 (requirements-rerank.txt). rerank=false로 부르거나 이미지에 넣어 다시 배포")
@@ -49,8 +61,8 @@ def search(request: SearchRequest):
                            use_rerank=request.rerank)
 
 
-@app.post("/rag/ingest")
-def reingest(request: IngestRequest):
-    result = ingest(store, request.only, log=lambda *_: None)
+@app.post("/rag/ingest", dependencies=[Depends(check_token)])
+def reingest(request: IngestRequest | None = None):
+    result = ingest(store, request.only if request else None, log=lambda *_: None)
     searcher.reload()
     return result
