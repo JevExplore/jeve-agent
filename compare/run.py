@@ -30,16 +30,25 @@ TARGETS = {
 }
 
 
+class NoRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+OPENER = urllib.request.build_opener(NoRedirects())
+
+
 def call(url, body, timeout):
     data = json.dumps(body, ensure_ascii=False).encode()
     req = urllib.request.Request(url, data=data, method="POST", headers={"Content-Type": "application/json"})
     req.add_unredirected_header("X-Internal-Token", TOKEN)
     started = time.perf_counter()
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as res:
+        with OPENER.open(req, timeout=timeout) as res:
             status, text = res.status, res.read().decode()
-    except urllib.error.HTTPError as e:
-        status, text = e.code, e.read().decode(errors="replace")
+    except urllib.error.HTTPError as error:
+        with error:
+            status, text = error.code, error.read().decode(errors="replace")
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         status, text = None, json.dumps({"error": type(e).__name__, "detail": str(e)[:300]})
     seconds = time.perf_counter() - started

@@ -5,7 +5,7 @@
 POST /rag/search  {"question": "...", "expand": true, "top_people": 40, "rerank": false}   (rerank를 빼면 RAG_RERANK 값)
 POST /rag/ingest  {"only": ["V0009"]}   (본문을 생략하면 전부, 내용이 같은 사람은 건너뜀)
 GET  /health
-INTERNAL_API_TOKEN이 없으면 시작하지 않는다. /rag/* 는 X-Internal-Token 헤더가 같아야 한다 (/health는 검사 안 함)
+INTERNAL_API_TOKEN이 없으면 시작하지 않는다. /rag/* 및 /health?warm=true는 X-Internal-Token 헤더가 같아야 한다.
 """
 import hmac
 import os
@@ -20,7 +20,7 @@ from .search import Searcher
 from .store import open_store
 
 TOKEN = os.getenv("INTERNAL_API_TOKEN", "").encode()
-if not TOKEN:   # 비어 있으면 검사가 빠져 적재(유료 임베딩)까지 열리므로 아예 시작하지 않는다
+if not TOKEN.strip():
     raise RuntimeError("INTERNAL_API_TOKEN을 설정해야 한다")
 
 
@@ -48,9 +48,11 @@ class IngestRequest(BaseModel):
 
 
 @app.get("/health")
-def health(warm: bool = False):
-    if warm and rerank.available():   # 비교 실행기가 reranker판을 재기 전에 모델을 미리 불러 둔다
-        rerank.model()
+def health(warm: bool = False, x_internal_token: str = Header(default="")):
+    if warm:
+        check_token(x_internal_token)
+        if rerank.available():
+            rerank.model()
     return dict(status="ok", as_of=AS_OF, llm=LLM_MODEL, embedding=EMBED_MODEL, rerank_default=RERANK, rerank_available=rerank.available(),
                 reranker=RERANK_MODEL, **store.counts())
 

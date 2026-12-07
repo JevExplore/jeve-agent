@@ -1,4 +1,6 @@
+from io import BytesIO
 import sys
+from urllib.error import HTTPError
 import unittest
 from importlib import import_module
 from pathlib import Path
@@ -12,7 +14,7 @@ class CompareRequestTest(unittest.TestCase):
     def test_internal_token_is_only_set_as_unredirected_header(self):
         response = MagicMock(status=200)
         response.read.return_value = b'{"people":[]}'
-        with patch.object(runner, "TOKEN", "example"), patch.object(runner.urllib.request, "urlopen") as urlopen:
+        with patch.object(runner, "TOKEN", "example"), patch.object(runner.OPENER, "open") as urlopen:
             urlopen.return_value.__enter__.return_value = response
             status, _, payload = runner.call("http://example.invalid/rag/search", {"question": "테스트"}, 2)
 
@@ -22,3 +24,14 @@ class CompareRequestTest(unittest.TestCase):
         self.assertEqual(request.get_header("Content-type"), "application/json")
         self.assertEqual(status, 200)
         self.assertEqual(payload, {"people": []})
+
+    def test_redirect_is_recorded_as_failure(self):
+        self.assertTrue(any(isinstance(handler, runner.NoRedirects) for handler in runner.OPENER.handlers))
+        self.assertIsNone(runner.NoRedirects().redirect_request(None, None, 302, "", {}, None))
+        error = HTTPError("http://example.invalid/rag/search", 302, "", {}, BytesIO(b""))
+        with patch.object(runner.OPENER, "open", side_effect=error) as urlopen:
+            status, _, payload = runner.call("http://example.invalid/rag/search", {"question": "테스트"}, 2)
+
+        self.assertEqual(status, 302)
+        self.assertFalse(runner.valid("rag", {"status": status, "response": payload}))
+        urlopen.assert_called_once()
