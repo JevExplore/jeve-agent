@@ -35,7 +35,7 @@
 | 판단 | 후보마다 `gpt-6-sol` 한 번(요약 + 걸린 덩어리, 최대 12,000자). 동시 호출 수는 `RAG_WORKERS` |
 | reranker | 쓰지 않음(GPU 없음). 코드는 남아 있지만 이미지에 의존성을 넣지 않아 꺼진 상태 |
 
-`/rag/*`는 `X-Internal-Token` 헤더가 `app-secrets`의 `INTERNAL_API_TOKEN`과 같아야 함(틀리면 401). `/health`는 검사 안 함
+`/rag/*`는 `X-Internal-Token` 헤더가 `app-secrets`의 `INTERNAL_API_TOKEN`과 같아야 함(틀리면 401). 토큰이 비어 있으면 서비스가 시작하지 않음. `/health`는 검사 안 함
 
 | API | 내용 |
 |---|---|

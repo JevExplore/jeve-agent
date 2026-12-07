@@ -1,18 +1,27 @@
 """run.py 응답을 채점기(score.py) 예측 꼴로 바꾼다. 로컬에서 정답과 함께 쓴다.
 
-    python3 to_predictions.py results/1207
+    python3 to_predictions.py results/1207 [results/1207_retry ...]
     → results/1207/agent_predictions.jsonl, rag_predictions.jsonl
 
-- 우리 방식: status ready면 people의 person_id, end(되묻기, 안내)나 오류면 빈 답("답 없음")으로 채점
+- 우리 방식: status ready면 people의 person_id, end(되묻기, 안내)면 빈 답("답 없음")으로 채점
 - 현업 방식: people의 person_id와 evidence_rows, uncertain, count
+- 시간 초과, HTTP 오류, 형식이 다른 응답은 빈 답으로 바꾸지 않고 멈춘다 (정답이 빈 목록인 질문이 맞은 것으로 채점되지 않게).
+  실패한 질문만 run.py --only로 다시 돌린 폴더를 뒤에 붙이면 같은 ID는 뒤 폴더 응답으로 바꾼다.
 """
 import json
 import sys
 from pathlib import Path
 
 
+def valid(name, r):
+    res = r.get("response")
+    if r.get("status") != 200 or not isinstance(res, dict):
+        return False
+    return res.get("status") in ("ready", "end") if name == "agent" else isinstance(res.get("people"), list)
+
+
 def agent(r):
-    res = r["response"] if r["status"] == 200 else {}
+    res = r["response"]
     people = (res.get("people") or []) if res.get("status") == "ready" else []
     ids = [p["person_id"] for p in people]
     total = res.get("total") if res.get("status") == "ready" else None
@@ -21,7 +30,7 @@ def agent(r):
 
 
 def rag(r):
-    res = r["response"] if r["status"] == 200 else {}
+    res = r["response"]
     people = [p for p in res.get("people") or [] if p.get("person_id")]
     return dict(id=r["id"], person_ids=[p["person_id"] for p in people],
                 evidence={p["person_id"]: p.get("evidence_rows", []) for p in people},
@@ -30,16 +39,32 @@ def rag(r):
 
 
 def main():
-    folder = Path(sys.argv[1])
+    folders = [Path(a) for a in sys.argv[1:]]
+    folder = folders[0]
+    failed = {}
     for name, convert in (("agent", agent), ("rag", rag)):
-        src = folder / f"{name}_responses.jsonl"
-        if not src.exists():
+        responses = {}
+        for f in folders:
+            src = f / f"{name}_responses.jsonl"
+            if src.exists():
+                for line in open(src, encoding="utf-8"):
+                    r = json.loads(line)
+                    responses[r["id"]] = r
+        if not responses:
             continue
-        rows = [convert(json.loads(l)) for l in open(src, encoding="utf-8")]
+        bad = [i for i, r in responses.items() if not valid(name, r)]
+        if bad:
+            failed[name] = bad
+            continue
+        rows = [convert(r) for r in responses.values()]
         with open(folder / f"{name}_predictions.jsonl", "w", encoding="utf-8") as f:
             for row in rows:
                 f.write(json.dumps(row, ensure_ascii=False) + "\n")
         print(name, len(rows), "개, 답 없음", sum(not r["person_ids"] for r in rows))
+    if failed:
+        for name, bad in failed.items():
+            print(f"{name} 응답 실패 {len(bad)}개: {','.join(bad)}")
+        sys.exit("실패한 질문을 run.py --targets <서비스> --only <ID> --out <새 폴더>로 다시 돌리고 그 폴더를 뒤에 붙여 실행")
 
 
 if __name__ == "__main__":

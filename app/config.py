@@ -10,7 +10,8 @@ def load_env(path=ROOT / ".env"):
         for line in path.read_text(encoding="utf-8").splitlines():
             if "=" in line and not line.lstrip().startswith("#"):
                 key, value = line.split("=", 1)
-                os.environ.setdefault(key.strip(), value.strip())
+                if value.strip():   # 빈 값은 건너뛰어 기본값을 쓴다 (.env.example을 그대로 복사해도 시작되게)
+                    os.environ.setdefault(key.strip(), value.strip())
 
 
 load_env()

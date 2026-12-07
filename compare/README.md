@@ -37,6 +37,8 @@ kubectl --context p2-3 -n p2-3 delete pod rag-eval-cmp
 
 ```bash
 python3 compare/to_predictions.py compare/results/run1
+# 시간 초과나 오류 응답이 있으면 멈추고 질문 ID를 알려 줌. 그 질문만 다시 돌린 폴더를 뒤에 붙임
+# python3 compare/to_predictions.py compare/results/run1 compare/results/run1_retry
 python3 n_data/after/search_eval/score.py compare/results/run1/agent_predictions.jsonl n_data/after/search_eval_50/questions.jsonl
 python3 n_data/after/search_eval/score.py compare/results/run1/rag_predictions.jsonl n_data/after/search_eval_50/questions.jsonl
 ```

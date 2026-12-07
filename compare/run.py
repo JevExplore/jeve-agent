@@ -62,7 +62,7 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     files = {t: open(out / f"{t}_responses.jsonl", "w", encoding="utf-8") for t in targets}
-    times = {t: [] for t in targets}
+    times = {t: {} for t in targets}   # 질문 ID별 시간 (정상 응답만)
     meta = dict(started=time.strftime("%Y-%m-%d %H:%M:%S"), questions=args.questions, count=len(questions),
                 targets={t: TARGETS[t]("")[0] for t in targets}, warmup=args.warmup, token_set=bool(TOKEN))
 
@@ -75,15 +75,18 @@ def main():
                                            response=payload), ensure_ascii=False) + "\n")
             files[t].flush()
             if n >= args.warmup and status == 200:
-                times[t].append(seconds)
+                times[t][q["id"]] = seconds
             print(f"{q['id']} {t:5} {status} {seconds:6.2f}s", flush=True)
 
     for f in files.values():
         f.close()
+    # 시간은 모든 서비스가 정상 응답한 질문끼리만 비교한다 (실패한 질문이 한쪽에서만 빠지면 다른 문항 집합을 비교하게 됨)
+    common = set.intersection(*(set(v) for v in times.values())) if times else set()
     summary = {}
-    for t, xs in times.items():
-        xs = sorted(xs)
-        summary[t] = dict(n=len(xs), median=xs[len(xs) // 2] if xs else None,
+    for t in targets:
+        xs = sorted(times[t][i] for i in common)
+        summary[t] = dict(n=len(xs), failed=max(0, len(questions) - args.warmup) - len(times[t]),
+                          median=xs[len(xs) // 2] if xs else None,
                           p95=xs[min(len(xs) - 1, round(0.95 * (len(xs) - 1)))] if xs else None,
                           mean=round(sum(xs) / len(xs), 3) if xs else None)
     meta.update(finished=time.strftime("%Y-%m-%d %H:%M:%S"), seconds=summary)
