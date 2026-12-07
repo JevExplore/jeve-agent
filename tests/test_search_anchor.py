@@ -13,15 +13,15 @@ def profile(person_id, current_team, hire_year, past_team=None, name="테스트 
         "person_id": person_id,
         "person_name": name,
         "career_history": history,
-        "start_year": "2009",
+        "start_year": "20090302",
         "ax_start_year": hire_year,
     }
 
 
 class SearchAnchorTest(unittest.TestCase):
     def setUp(self):
-        self.first = profile("V0001", "서비스팀", "2014", past_team="플랫폼팀")
-        self.second = profile("V0002", "플랫폼팀", "2009")
+        self.first = profile("V0001", "서비스팀", "20140302", past_team="플랫폼팀")
+        self.second = profile("V0002", "플랫폼팀", "20091130")
         self.store = Mock()
         self.store.load.return_value = person_chunks(self.first) + person_chunks(self.second)
         self.searcher = Searcher(self.store)
@@ -53,6 +53,15 @@ class SearchAnchorTest(unittest.TestCase):
 
     def test_incomplete_competing_profile_cannot_be_ruled_out(self):
         self.first["ax_start_year"] = ""
+        self.store.load.return_value = person_chunks(self.first) + person_chunks(self.second)
+        self.searcher.reload()
+        self.assertEqual(
+            self.searcher.resolve_person("테스트 인물", "", "09년에 입사한 테스트 인물 님과 같이 일한 사람"),
+            (None, True),
+        )
+
+    def test_invalid_hire_date_cannot_identify_a_candidate(self):
+        self.second["ax_start_year"] = "20090230"
         self.store.load.return_value = person_chunks(self.first) + person_chunks(self.second)
         self.searcher.reload()
         self.assertEqual(

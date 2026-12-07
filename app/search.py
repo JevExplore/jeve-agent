@@ -6,6 +6,7 @@
 """
 import re
 import time
+from datetime import date
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -113,12 +114,17 @@ class Searcher:
             _, _, current_team = team_line.partition("현재 팀: ")
             team_value = "".join(current_team.split())
             hire_value = hire_line.partition(", 회사 입사: ")[2].strip()
-            has_hire_value = bool(re.fullmatch(r"[0-9]{4}", hire_value))
+            hire_year = hire_value if re.fullmatch(r"[1-9][0-9]{3}", hire_value) else ""
+            if re.fullmatch(r"[0-9]{8}", hire_value):
+                try:
+                    hire_year = str(date.fromisoformat(hire_value).year).zfill(4)
+                except ValueError:
+                    pass
             if has_team and team_value and team_value != team_key:
                 continue
-            if hire_years and has_hire_value and not all(hire_value.endswith(year) for year in hire_years):
+            if hire_years and hire_year and not all(hire_year.endswith(year) for year in hire_years):
                 continue
-            confirmed = (not has_team or bool(team_value)) and (not hire_years or has_hire_value)
+            confirmed = (not has_team or bool(team_value)) and (not hire_years or bool(hire_year))
             possible.append((pid, confirmed))
 
         if len(possible) == 1 and possible[0][1]:
