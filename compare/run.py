@@ -32,8 +32,8 @@ TARGETS = {
 
 def call(url, body, timeout):
     data = json.dumps(body, ensure_ascii=False).encode()
-    req = urllib.request.Request(url, data=data, method="POST",
-                                 headers={"Content-Type": "application/json", "X-Internal-Token": TOKEN})
+    req = urllib.request.Request(url, data=data, method="POST", headers={"Content-Type": "application/json"})
+    req.add_unredirected_header("X-Internal-Token", TOKEN)
     started = time.perf_counter()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as res:
