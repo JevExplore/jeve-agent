@@ -6,9 +6,9 @@
 - 우리 방식: status ready면 people의 person_id, end(되묻기, 안내)면 빈 답("답 없음")으로 채점
 - 현업 방식: people의 person_id와 evidence_rows, uncertain, count
 - 시간 초과, HTTP 오류, 형식이 다른 응답은 빈 답으로 바꾸지 않고 멈춘다 (정답이 빈 목록인 질문이 맞은 것으로 채점되지 않게).
-  실패한 질문만 run.py --only로 다시 돌린 폴더를 뒤에 붙이면 같은 ID는 뒤 폴더 응답으로 바꾼다.
+  실패한 질문만 같은 서비스 주소에서 다시 돌린 폴더를 뒤에 붙이면 같은 ID는 뒤 폴더 응답으로 바꾼다.
 - 첫 폴더 meta.json의 질문 목록(ID와 문장)이 기준이다. 응답이 없는 질문, 문장이 다른 질문(다른 질문 파일로 돌린 응답)이 있어도 멈춘다
-  (채점기는 예측이 없는 질문을 빈 답으로 채점하므로, 중간에 끊긴 실행이 조용히 0점이 되지 않게).
+  모든 대상의 응답이 유효한 경우에만 예측 파일을 갱신한다.
 """
 import json
 import sys
@@ -50,21 +50,35 @@ def rag(r):
 
 def main():
     folders = [Path(a) for a in sys.argv[1:]]
+    if not folders:
+        sys.exit("사용법: to_predictions.py <원본 실행 폴더> [재시도 폴더 ...]")
     folder = folders[0]
     meta_path = folder / "meta.json"
-    expected = json.loads(meta_path.read_text(encoding="utf-8")).get("questions_by_id") if meta_path.exists() else None
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+    expected = meta.get("questions_by_id")
     if not expected:
         sys.exit(f"{meta_path}에 질문 목록(questions_by_id)이 없다. 지금 run.py로 다시 돌린 폴더를 첫 번째로 준다")
-    targets = json.loads(meta_path.read_text(encoding="utf-8"))["targets"]
-    failed = {}
+    targets = meta["targets"]
+    retry_targets = {}
+    for retry_folder in folders[1:]:
+        retry_meta = retry_folder / "meta.json"
+        if not retry_meta.is_file():
+            sys.exit(f"{retry_meta}에서 재시도 대상 서비스 주소를 확인할 수 없습니다.")
+        retry_targets[retry_folder] = json.loads(retry_meta.read_text(encoding="utf-8")).get("targets", {})
+
+    failed, predictions = {}, {}
     for name, convert in (("agent", agent), ("rag", rag)):
         if name not in targets:
             continue
         responses = {}
         for f in folders:
             src = f / f"{name}_responses.jsonl"
-            if src.exists():
-                for line in open(src, encoding="utf-8"):
+            if not src.is_file():
+                continue
+            if f in retry_targets and retry_targets[f].get(name) != targets[name]:
+                sys.exit(f"{f}: {name} 재시도 주소가 기준 실행과 다릅니다.")
+            with src.open(encoding="utf-8") as response_file:
+                for line in response_file:
                     r = json.loads(line)
                     responses[r["id"]] = r
         bad = [i for i, question in expected.items()
@@ -72,15 +86,18 @@ def main():
         if bad:
             failed[name] = bad
             continue
-        rows = [convert(responses[i]) for i in expected]   # 질문 파일 순서, 질문 파일에 없는 응답은 버림
-        with open(folder / f"{name}_predictions.jsonl", "w", encoding="utf-8") as f:
-            for row in rows:
-                f.write(json.dumps(row, ensure_ascii=False) + "\n")
-        print(name, len(rows), "개, 답 없음", sum(not r["person_ids"] for r in rows))
+        predictions[name] = [convert(responses[i]) for i in expected]
+
     if failed:
         for name, bad in failed.items():
             print(f"{name} 응답 실패 {len(bad)}개: {','.join(bad)}")
         sys.exit("실패한 질문을 run.py --targets <서비스> --only <ID> --out <새 폴더>로 다시 돌리고 그 폴더를 뒤에 붙여 실행")
+
+    for name, rows in predictions.items():
+        with (folder / f"{name}_predictions.jsonl").open("w", encoding="utf-8") as f:
+            for row in rows:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        print(name, len(rows), "개, 답 없음", sum(not r["person_ids"] for r in rows))
 
 
 if __name__ == "__main__":
