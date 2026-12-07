@@ -82,7 +82,7 @@ class Store:
         rows = self.db.execute(f"SELECT {CHUNK_COLUMNS}, embedding FROM chunk ORDER BY chunk_id").fetchall()
         chunks = [dict(chunk_id=r[0], person_id=r[1], section=r[2], part=r[3], header=r[4], text=r[5],
                        row_ids=json.loads(r[6]), period_from=r[7], period_to=r[8]) for r in rows]
-        self.matrix = np.vstack([np.frombuffer(r[9], dtype=np.float32) for r in rows]) if rows else np.zeros((0, 1), np.float32)
+        self.matrix = np.vstack([np.frombuffer(r[9], dtype=np.float32) for r in rows]) if rows else np.zeros((0, EMBED_DIM), np.float32)
         return chunks
 
     def nearest(self, vector, limit):
