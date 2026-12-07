@@ -35,17 +35,20 @@
 | 판단 | 후보마다 `gpt-6-sol` 한 번(요약 + 걸린 덩어리, 최대 12,000자). 동시 호출 수는 `RAG_WORKERS` |
 | reranker | 쓰지 않음(GPU 없음). 코드는 남아 있지만 이미지에 의존성을 넣지 않아 꺼진 상태 |
 
+`/rag/*`는 `X-Internal-Token` 헤더가 `app-secrets`의 `INTERNAL_API_TOKEN`과 같아야 함(틀리면 401). `/health`는 검사 안 함
+
 | API | 내용 |
 |---|---|
 | `GET /health` | 상태, 모델, 적재된 사람 수와 덩어리 수 |
-| `POST /rag/ingest` | 본문 `{}`면 전부 적재, `{"only": ["V0201"]}`면 그 사람만. 내용이 같은 사람은 건너뜀 |
+| `POST /rag/ingest` | 본문이 없거나 `{}`면 전부 적재, `{"only": ["V0201"]}`면 그 사람만. 내용이 같은 사람은 건너뜀 |
 | `POST /rag/search` | `{"question": "..."}`. 답(`people`, `count`, `answer_text`), 후보별 판단과 근거 행, 단계별 시간(`timings`), 토큰(`usage`) |
 
 첫 배포 직후에는 `rag` 스키마가 비어 있어 `/health`가 `people: 0`으로 뜸. 적재는 한 번 직접 부름(200명 약 1분)
 
 ```bash
-kubectl -n p2-3 run rag-check --rm -it --image=curlimages/curl --restart=Never -- \
-  sh -c "curl -s -X POST jeve-rag:8100/rag/ingest -H 'Content-Type: application/json' -d '{}' && curl -s jeve-rag:8100/health"
+# INTERNAL_API_TOKEN을 app-secrets에서 주입한 curl pod 안에서
+curl -sS -X POST http://jeve-rag:8100/rag/ingest -H "X-Internal-Token: ${INTERNAL_API_TOKEN}"
+curl -sS http://jeve-rag:8100/health
 ```
 
 로컬 실행은 `.env.example`을 `.env`로 복사해 채우고 `uvicorn app.main:app --port 8100`. `RAG_STORE_BACKEND`를 비우면 로컬 SQLite(`output/rag.sqlite`)를 씀
