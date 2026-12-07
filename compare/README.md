@@ -30,6 +30,7 @@ kubectl --context p2-3 -n p2-3 cp rag-eval-cmp:/tmp/compare/results/run1 compare
 kubectl --context p2-3 -n p2-3 delete pod rag-eval-cmp
 ```
 
+- 두 서비스 모두 실행 당일 날짜로 '지금', '최근', '내년'을 해석함 (RAG는 프롬프트에 한국 시간 오늘, 검색 에이전트도 당일). 정답 기준일(2026-12-01)과 실행일이 다르면 정답을 실행일로 다시 계산해 바뀌는 문항이 없는지 확인. RAG만 `RAG_TODAY`로 고정하면 두 서비스 날짜가 어긋나므로 고정하지 않음
 - 실행 직전에 검토 대기 카드 수를 적어 둠 (결과 표에 같이 씀. 미확정 카드가 많을수록 우리 쪽 그래프가 불리)
 - `results/`는 커밋하지 않음 (응답에 이름이 들어 있음)
 

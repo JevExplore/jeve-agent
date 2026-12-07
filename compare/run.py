@@ -9,6 +9,7 @@
 import argparse
 import json
 import os
+import statistics
 import time
 import urllib.error
 import urllib.request
@@ -91,7 +92,7 @@ def main():
     for t in targets:
         xs = sorted(times[t][i] for i in common)
         summary[t] = dict(n=len(xs), failed=max(0, len(questions) - args.warmup) - len(times[t]),
-                          median=xs[len(xs) // 2] if xs else None,
+                          median=round(statistics.median(xs), 3) if xs else None,
                           p95=xs[min(len(xs) - 1, round(0.95 * (len(xs) - 1)))] if xs else None,
                           mean=round(sum(xs) / len(xs), 3) if xs else None)
     meta.update(finished=time.strftime("%Y-%m-%d %H:%M:%S"), seconds=summary)
