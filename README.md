@@ -16,7 +16,7 @@
 - 저장소는 이미지 기본값 `RAG_STORE_BACKEND=pgvector`로 RDS `rag` 스키마를 씀. 접속 정보는 `rag-rds` 시크릿의 `PG*` 값. 테이블(`rag.document`, `rag.chunk`)은 서비스가 처음 뜰 때 직접 만듦
 - `Dockerfile`이 없는 상태에서는 `deploy.yml`이 빌드·배포를 건너뛰도록 가드해 둠
 - 이미지 태그: `rag-<commit_sha>-<run_id>-<run_attempt>`
-- 컨테이너 시작 시 `initContainer`(`fetch-raw`)가 S3 `n_data/n_raw/` 원천 파일만 `/data/n_raw`에 동기화하고, 앱 컨테이너는 읽기 전용으로 마운트함
+- 컨테이너 시작 시 `initContainer`(`fetch-raw`)가 S3 `n_data/n_raw/` 원천 파일만 `/data/n_raw`에 동기화하고 (경로 이름은 n_raw지만 jeve-jev와 같은 곳이고 내용은 오타 판 d_raw), 앱 컨테이너는 읽기 전용으로 마운트함
 - 팀 CPU limits 쿼터(8코어) 여유를 맞추기 위해 `replicas: 1`, `strategy: Recreate`, `requests: 200m / 512Mi`, `limits: 500m / 1Gi`로 설정함
 
 ## 배포 전 필요한 설정
@@ -30,7 +30,7 @@
 
 | 단계 | 내용 |
 |---|---|
-| 적재 | 원천(`/data/n_raw`)을 사람마다 섹션 5~7개 덩어리로 나눔 → `text-embedding-3-large`(1536차원) → `rag.chunk` |
+| 적재 | 원천 d_raw(`/data/n_raw`에 받은 S3 파일)를 사람마다 섹션 5~7개 덩어리로 나눔 → `text-embedding-3-large`(1536차원) → `rag.chunk` |
 | 검색 | 질문에서 검색어 1~3개 → BM25(단어, 글자 2-gram) + 벡터(`<#>`)를 RRF로 합침 → 덩어리 상위 120개 → 후보 60명 |
 | 판단 | 후보마다 `gpt-6-sol` 한 번(요약 + 걸린 덩어리, 최대 12,000자). 동시 호출 수는 `RAG_WORKERS` |
 | 날짜 | LLM 프롬프트 끝에 요청마다 오늘 날짜(한국 시간)를 붙임. LLM은 오늘을 몰라 '지금', '최근', '내년'을 잘못 읽기 때문. 평가에서 고정하려면 `RAG_TODAY=YYYYMMDD` |

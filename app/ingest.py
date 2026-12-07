@@ -1,4 +1,4 @@
-"""적재: n_raw의 사람마다 덩어리 → 임베딩 → 저장 (README 5장).
+"""적재: 원천(d_raw)의 사람마다 덩어리 → 임베딩 → 저장 (README 5장).
 
     python -m app.ingest                 # 200명 전부 (내용이 같은 사람은 건너뜀)
     python -m app.ingest --only V0009    # 몇 명만

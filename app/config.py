@@ -18,7 +18,7 @@ def load_env(path=ROOT / ".env"):
 load_env()
 
 DATA_DIR = Path(os.getenv("JEVE_DATA_DIR", ROOT.parent / "n_data")).resolve()
-RAW_DIR = Path(os.getenv("RAG_RAW_DIR", DATA_DIR / "n_raw")).resolve()   # 유일한 입력 (오타판은 d_raw). master, 사전, n_nor, 정답은 읽지 않는다
+RAW_DIR = Path(os.getenv("RAG_RAW_DIR", DATA_DIR / "d_raw")).resolve()   # 유일한 입력 = d_raw(옆 키 오타 2% 판, 12-07부터 기준). n_raw, master, 사전, n_nor, 정답은 읽지 않는다
 STORE_PATH = Path(os.getenv("RAG_STORE", ROOT / "output" / "rag.sqlite"))
 AS_OF = os.getenv("RAG_AS_OF", "20261201")       # 프로필 구간(최근 5년 등) 나누는 기준일. 적재 때만 쓴다 (바꾸면 다시 임베딩)
 TODAY = os.getenv("RAG_TODAY", "").replace("-", "").strip()   # LLM에 알려 줄 오늘. 비우면 요청마다 한국 시간 오늘, 평가에서 날짜를 고정할 때만 YYYYMMDD
