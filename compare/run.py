@@ -1,0 +1,95 @@
+"""비교 실행기: 질문 파일의 질문마다 우리 검색 방식(검색 에이전트)과 현업 검색 방식(jeve-rag)을 차례로 부르고
+응답과 걸린 시간을 저장한다. 채점은 하지 않는다 (정답은 클러스터에 올리지 않음, 로컬에서 to_predictions.py + score.py).
+
+표준 라이브러리만 쓴다 (비교 pod limits 200m / 128Mi). 동시 요청은 1개, 질문마다 두 서비스를 번갈아 부른다.
+
+    python3 run.py questions_only.jsonl --out results/1207
+    환경 변수: INTERNAL_API_TOKEN (app-secrets), AGENT_URL, RAG_URL
+"""
+import argparse
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+AGENT_URL = os.getenv("AGENT_URL", "http://jeve-search-agent:8000")
+RAG_URL = os.getenv("RAG_URL", "http://jeve-rag:8100")
+TOKEN = os.getenv("INTERNAL_API_TOKEN", "")
+TARGETS = {
+    # 검색 에이전트는 질문마다 세션을 Redis에 남긴다. 비교용 user_id로 따로 둠 (Spring을 거치지 않아 RDS search 기록은 안 남음)
+    "agent": lambda q: (AGENT_URL + "/search/questions", {"question": q, "user_id": "compare-eval"}),
+    "rag": lambda q: (RAG_URL + "/rag/search", {"question": q}),
+}
+
+
+def call(url, body, timeout):
+    data = json.dumps(body, ensure_ascii=False).encode()
+    req = urllib.request.Request(url, data=data, method="POST",
+                                 headers={"Content-Type": "application/json", "X-Internal-Token": TOKEN})
+    started = time.perf_counter()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as res:
+            status, text = res.status, res.read().decode()
+    except urllib.error.HTTPError as e:
+        status, text = e.code, e.read().decode(errors="replace")
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        status, text = None, json.dumps({"error": type(e).__name__, "detail": str(e)[:300]})
+    seconds = time.perf_counter() - started
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        payload = {"raw": text[:2000]}
+    return status, round(seconds, 3), payload
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("questions")
+    parser.add_argument("--out", default="results/" + time.strftime("%m%d_%H%M"))
+    parser.add_argument("--targets", default="agent,rag")
+    parser.add_argument("--timeout", type=int, default=120)
+    parser.add_argument("--warmup", type=int, default=1, help="시간 통계에서 뺄 맨 앞 질문 수 (응답은 저장)")
+    parser.add_argument("--only", help="쉼표로 질문 ID")
+    args = parser.parse_args()
+
+    questions = [json.loads(l) for l in open(args.questions, encoding="utf-8") if l.strip()]
+    if args.only:
+        keep = set(args.only.split(","))
+        questions = [q for q in questions if q["id"] in keep]
+    targets = args.targets.split(",")
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    files = {t: open(out / f"{t}_responses.jsonl", "w", encoding="utf-8") for t in targets}
+    times = {t: [] for t in targets}
+    meta = dict(started=time.strftime("%Y-%m-%d %H:%M:%S"), questions=args.questions, count=len(questions),
+                targets={t: TARGETS[t]("")[0] for t in targets}, warmup=args.warmup, token_set=bool(TOKEN))
+
+    for n, q in enumerate(questions):
+        order = targets if n % 2 == 0 else targets[::-1]   # 질문마다 순서를 바꿔 앞뒤 영향을 고르게
+        for t in order:
+            url, body = TARGETS[t](q["question"])
+            status, seconds, payload = call(url, body, args.timeout)
+            files[t].write(json.dumps(dict(id=q["id"], question=q["question"], status=status, seconds=seconds,
+                                           response=payload), ensure_ascii=False) + "\n")
+            files[t].flush()
+            if n >= args.warmup and status == 200:
+                times[t].append(seconds)
+            print(f"{q['id']} {t:5} {status} {seconds:6.2f}s", flush=True)
+
+    for f in files.values():
+        f.close()
+    summary = {}
+    for t, xs in times.items():
+        xs = sorted(xs)
+        summary[t] = dict(n=len(xs), median=xs[len(xs) // 2] if xs else None,
+                          p95=xs[min(len(xs) - 1, round(0.95 * (len(xs) - 1)))] if xs else None,
+                          mean=round(sum(xs) / len(xs), 3) if xs else None)
+    meta.update(finished=time.strftime("%Y-%m-%d %H:%M:%S"), seconds=summary)
+    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(summary, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
