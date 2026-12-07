@@ -1,5 +1,8 @@
-from io import BytesIO
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
+from io import BytesIO, StringIO
+import json
 import sys
+from tempfile import TemporaryDirectory
 from urllib.error import HTTPError
 import unittest
 from importlib import import_module
@@ -35,3 +38,47 @@ class CompareRequestTest(unittest.TestCase):
         self.assertEqual(status, 302)
         self.assertFalse(runner.valid("rag", {"status": status, "response": payload}))
         urlopen.assert_called_once()
+
+    def test_existing_comparison_files_are_left_intact(self):
+        with runner_test_output() as (questions, output):
+            metadata = output / "meta.json"
+            response = output / "rag_responses.jsonl"
+            metadata.write_text("previous run", encoding="utf-8")
+            response.write_text("previous response", encoding="utf-8")
+
+            with patch.object(sys, "argv", ["run.py", str(questions), "--out", str(output)]):
+                with patch.object(runner, "call") as call, redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                    runner.main()
+
+            call.assert_not_called()
+            self.assertEqual(metadata.read_text(), "previous run")
+            self.assertEqual(response.read_text(), "previous response")
+
+    def test_duplicate_or_missing_question_ids_are_rejected(self):
+        with runner_test_output() as (questions, _):
+            with self.assertRaisesRegex(ValueError, "--only"):
+                runner.load_questions(questions, "R99")
+            line = questions.read_text(encoding="utf-8")
+            questions.write_text(line + line, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "중복"):
+                runner.load_questions(questions, None)
+
+    def test_comparison_writes_expected_question_set_to_new_folder(self):
+        with runner_test_output() as (questions, output):
+            argv = ["run.py", str(questions), "--targets", "rag", "--only", "R01", "--out", str(output)]
+            with patch.object(sys, "argv", argv), patch.object(runner, "call", return_value=(200, 0.5, {"people": []})):
+                with redirect_stdout(StringIO()):
+                    runner.main()
+            self.assertEqual(json.loads((output / "meta.json").read_text())["questions_by_id"], {"R01": "테스트"})
+            self.assertEqual(json.loads((output / "rag_responses.jsonl").read_text())["id"], "R01")
+
+
+@contextmanager
+def runner_test_output():
+    with TemporaryDirectory() as folder:
+        questions = Path(folder) / "questions.jsonl"
+        line = json.dumps({"id": "R01", "question": "테스트"}, ensure_ascii=False)
+        questions.write_text(line + "\n", encoding="utf-8")
+        output = Path(folder) / "output"
+        output.mkdir()
+        yield questions, output

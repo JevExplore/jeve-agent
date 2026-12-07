@@ -10,6 +10,7 @@
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 import json
 import os
 import statistics
@@ -59,6 +60,27 @@ def call(url, body, timeout):
     return status, round(seconds, 3), payload
 
 
+def load_questions(path, only):
+    with Path(path).open(encoding="utf-8") as source:
+        questions = [json.loads(line) for line in source if line.strip()]
+    if not questions or any(
+        not isinstance(question, dict)
+        or any(not isinstance(question.get(key), str) or not question[key].strip() for key in ("id", "question"))
+        for question in questions
+    ):
+        raise ValueError("질문 파일에는 비어 있지 않은 id와 question이 필요합니다.")
+
+    ids = {question["id"] for question in questions}
+    if len(ids) != len(questions):
+        raise ValueError("질문 파일에 중복된 id가 있습니다.")
+    if only is not None:
+        selected = {id_.strip() for id_ in only.split(",")}
+        if selected - ids:
+            raise ValueError("--only에 질문 파일에 없는 id가 있습니다.")
+        questions = [question for question in questions if question["id"] in selected]
+    return questions
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("questions")
@@ -70,43 +92,49 @@ def main():
     parser.add_argument("--parallel", action="store_true", help="질문마다 두 서비스를 동시에 부름")
     args = parser.parse_args()
 
-    questions = [json.loads(l) for l in open(args.questions, encoding="utf-8") if l.strip()]
-    if args.only:
-        keep = set(args.only.split(","))
-        questions = [q for q in questions if q["id"] in keep]
-    targets = args.targets.split(",")
+    try:
+        questions = load_questions(args.questions, args.only)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    targets = [target.strip() for target in args.targets.split(",")]
+    if set(targets) - TARGETS.keys() or len(set(targets)) != len(targets):
+        parser.error("--targets에는 agent와 rag를 중복 없이 지정하세요.")
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    files = {t: open(out / f"{t}_responses.jsonl", "w", encoding="utf-8") for t in targets}
+    response_paths = {target: out / f"{target}_responses.jsonl" for target in TARGETS}
+    if any(path.exists() for path in response_paths.values()):
+        parser.error("이 경로에 기존 비교 응답이 있습니다. 새 --out 경로를 지정하세요.")
+    meta_path = out / "meta.json"
     times = {t: {} for t in targets}   # 질문 ID별 시간 (정상 응답만)
     meta = dict(started=time.strftime("%Y-%m-%d %H:%M:%S"), questions=args.questions, count=len(questions),
                 targets={t: TARGETS[t]("")[0] for t in targets}, warmup=args.warmup, token_set=bool(TOKEN), parallel=args.parallel,
                 questions_by_id={q["id"]: q["question"] for q in questions})
     # 첫 요청 전에 남긴다. 중간에 끊겨도 to_predictions.py가 어떤 질문이 빠졌는지 알 수 있게
-    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        with meta_path.open("x", encoding="utf-8") as file:
+            json.dump(meta, file, ensure_ascii=False, indent=2)
+    except FileExistsError:
+        parser.error("이 경로에 기존 비교 실행 기록이 있습니다. 새 --out 경로를 지정하세요.")
 
     def ask(t, question):
         url, body = TARGETS[t](question)
         return call(url, body, args.timeout)
 
-    pool = ThreadPoolExecutor(len(targets)) if args.parallel else None
-    for n, q in enumerate(questions):
-        order = targets if n % 2 == 0 else targets[::-1]   # 질문마다 순서를 바꿔 앞뒤 영향을 고르게
-        if pool:
-            answers = dict(zip(order, pool.map(lambda t: ask(t, q["question"]), order)))
-        for t in order:
-            status, seconds, payload = answers[t] if pool else ask(t, q["question"])
-            files[t].write(json.dumps(dict(id=q["id"], question=q["question"], status=status, seconds=seconds,
-                                           response=payload), ensure_ascii=False) + "\n")
-            files[t].flush()
-            if n >= args.warmup and valid(t, {"status": status, "response": payload}):
-                times[t][q["id"]] = seconds
-            print(f"{q['id']} {t:5} {status} {seconds:6.2f}s", flush=True)
-
-    for f in files.values():
-        f.close()
-    if pool:
-        pool.shutdown()
+    with ExitStack() as stack:
+        files = {target: stack.enter_context(response_paths[target].open("x", encoding="utf-8")) for target in targets}
+        pool = stack.enter_context(ThreadPoolExecutor(len(targets))) if args.parallel else None
+        for n, q in enumerate(questions):
+            order = targets if n % 2 == 0 else targets[::-1]   # 질문마다 순서를 바꿔 앞뒤 영향을 고르게
+            if pool:
+                answers = dict(zip(order, pool.map(lambda t: ask(t, q["question"]), order)))
+            for t in order:
+                status, seconds, payload = answers[t] if pool else ask(t, q["question"])
+                files[t].write(json.dumps(dict(id=q["id"], question=q["question"], status=status, seconds=seconds,
+                                               response=payload), ensure_ascii=False) + "\n")
+                files[t].flush()
+                if n >= args.warmup and valid(t, {"status": status, "response": payload}):
+                    times[t][q["id"]] = seconds
+                print(f"{q['id']} {t:5} {status} {seconds:6.2f}s", flush=True)
     # 시간은 모든 서비스가 정상 응답한 질문끼리만 비교한다 (실패한 질문이 한쪽에서만 빠지면 다른 문항 집합을 비교하게 됨)
     common = set.intersection(*(set(v) for v in times.values())) if times else set()
     summary = {}
@@ -117,7 +145,7 @@ def main():
                           p95=xs[min(len(xs) - 1, round(0.95 * (len(xs) - 1)))] if xs else None,
                           mean=round(sum(xs) / len(xs), 3) if xs else None)
     meta.update(finished=time.strftime("%Y-%m-%d %H:%M:%S"), seconds=summary)
-    (out / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps(summary, ensure_ascii=False))
 
 
