@@ -63,13 +63,28 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- python3 -c "import urllib.re
 
 **3. 3회를 한 번에 실행** (pod 안에서 백그라운드. 노트북 연결이 끊겨도 계속 돎)
 
+예전 결과가 섞이지 않게 두 가지를 지킴.
+- 폴더를 통째로 복사하지 않고 git에 커밋된 파일만 보냄 (`git archive`). `compare/results/`는 커밋하지 않으니 로컬의 예전 결과가 따라가지 않음
+- pod 안에 `results`가 이미 있으면 시작하지 않음. `run.py`는 기존 결과가 있는 폴더면 요청 없이 끝나는데, 이때 반복도 바로 멈춤 (`sh -e`)
+
 ```bash
-kubectl --context p2-3 -n p2-3 cp compare rag-eval-cmp:/tmp/compare
-kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/compare && mkdir -p results && nohup sh -c 'for r in 1 2 3; do python3 run.py questions_only.jsonl --out results/run\$r > results/run\$r.log 2>&1; done' > /dev/null 2>&1 &"
+# jeve-agent 레포 맨 위에서, 실행할 커밋이 체크아웃된 상태로
+git archive HEAD compare | kubectl --context p2-3 -n p2-3 exec -i rag-eval-cmp -- tar -xf - -C /tmp
+
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c '
+  cd /tmp/compare && mkdir results || { echo "results가 이미 있음. pod를 새로 띄우거나 지우고 다시"; exit 1; }
+  nohup sh -ec "
+    for r in 1 2 3; do
+      python3 run.py questions_only.jsonl --out results/run\$r > results/run\$r.log 2>&1
+    done
+    date > results/complete
+  " </dev/null >/dev/null 2>&1 &
+'
 
 # 진행 확인 (질문마다 한 줄, 회가 끝나면 마지막 줄이 서비스별 시간 요약)
-kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "tail -n 2 /tmp/compare/results/run*.log"
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "tail -n 2 /tmp/compare/results/run*.log; ls /tmp/compare/results"
 ```
+- 세 회가 다 끝나면 `results/complete`가 생김. 이 파일이 없는데 반복이 멈췄으면 마지막 로그의 오류를 보고, 그 회부터 새 이름(`run2b` 등)으로 다시 돌림
 
 **4. 실패한 질문** (같은 날 바로)
 - 로그에서 상태가 200이 아닌 줄, 또는 채점 변환(`to_predictions.py`)이 알려 준 질문만 다시 돌림. 3회가 다 끝난 뒤에
@@ -81,11 +96,14 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/compare && py
 **5. 끝나고**
 
 ```bash
-kubectl --context p2-3 -n p2-3 cp rag-eval-cmp:/tmp/compare/results compare/results
+# complete가 있어야 가져옴 (없으면 아직 돌고 있거나 중간에 멈춘 것)
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- cat /tmp/compare/results/complete && \
+  kubectl --context p2-3 -n p2-3 cp rag-eval-cmp:/tmp/compare/results compare/results/$(date +%m%d)
 kubectl --context p2-3 -n p2-3 delete pod rag-eval-cmp
 # 재시작 수가 1의 기록과 같은지. 실행 중 재시작한 서비스가 있으면 그 회는 다시 돌림
 kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)' -o wide
 ```
+- 로컬에는 날짜 폴더(`compare/results/1208/run1` 등)로 받음. 리허설이나 예전 결과와 섞이지 않음. 채점 명령의 경로도 이 폴더로 바꿔 씀
 
 **잰 것과 남는 것**
 - 회마다 `results/runN/`에 `agent_responses.jsonl`, `rag_responses.jsonl` (질문, HTTP 상태, 걸린 초, 응답 원문), `meta.json` (질문 목록, 시작과 끝 시각, 서비스별 중앙값, p95, 평균, 실패 수)
@@ -98,10 +116,10 @@ kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)' 
 
 ```bash
 # 변환이 실패하면(시간 초과, 오류, 형식이 다른 응답, 빠진 질문, 문장이 다른 질문) 멈추고 질문 ID를 알려 줌. && 로 이어 실패하면 채점도 안 돎
-# 그 질문만 다시 돌린 폴더는 뒤에 붙임: python3 compare/to_predictions.py compare/results/run1 compare/results/run1_retry
-python3 compare/to_predictions.py compare/results/run1 && \
-  python3 n_data/after/search_eval/score.py compare/results/run1/agent_predictions.jsonl n_data/after/search_eval_50/questions.jsonl && \
-  python3 n_data/after/search_eval/score.py compare/results/run1/rag_predictions.jsonl n_data/after/search_eval_50/questions.jsonl
+# 그 질문만 다시 돌린 폴더는 뒤에 붙임: python3 compare/to_predictions.py compare/results/1208/run1 compare/results/1208/run1_retry
+python3 compare/to_predictions.py compare/results/1208/run1 && \
+  python3 n_data/after/search_eval/score.py compare/results/1208/run1/agent_predictions.jsonl n_data/after/search_eval_50/questions.jsonl && \
+  python3 n_data/after/search_eval/score.py compare/results/1208/run1/rag_predictions.jsonl n_data/after/search_eval_50/questions.jsonl
 ```
 
 - 우리 방식이 되묻기나 안내(`status: end`)로 끝난 질문은 빼지 않고 "답 없음"으로 채점
