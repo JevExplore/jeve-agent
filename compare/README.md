@@ -1,15 +1,15 @@
 # 검색 비교 (우리 검색 방식 vs 현업 검색 방식)
 
-같은 질문 50개로 우리 검색 방식(검색 에이전트 `jeve-search-agent`)과 현업 검색 방식(`jeve-rag`)을 부르고 응답과 시간을 모은다. 범위는 **자연어 질문 → 사람 목록**까지. Spring은 거치지 않는다(RDS `search` 질문 기록이 섞이지 않게).
+같은 질문 36개(L1~L6)로 우리 검색 방식(검색 에이전트 `jeve-search-agent`)과 현업 검색 방식(`jeve-rag`)을 부르고 응답과 시간을 모은다. 범위는 **자연어 질문 → 사람 목록**까지. Spring은 거치지 않는다(RDS `search` 질문 기록이 섞이지 않게).
 
 | 파일 | 내용 |
 |---|---|
-| `질문_생성양식.md` | 질문을 만든 규칙. 사람 말투, 사전 별칭, 옆 키 오타 2%, 단계 L1~L7과 칸, 고르게 나누는 축, 정답 기준(실제 고객사), 검증 두 가지, 평가 규칙(3회 평균) |
-| `questions_only.jsonl` | 질문 50개 (`id` R01~R50, `question`만). 정답은 올리지 않음 |
+| `질문_생성양식.md` | 질문을 만든 규칙. 사람 말투, 사전 별칭, 옆 키 오타, 단계 L1~L6과 칸, 고르게 나누는 축, 정답 기준(실제 고객사), 검증 두 가지, 평가 규칙(3회 평균) |
+| `questions_only.jsonl` | 질문 36개 (`id` R01~R36, `question`만). 정답은 올리지 않음 |
 | `run.py` | 질문마다 두 서비스를 번갈아 부르고 (순서는 질문마다 뒤집음) `results/<폴더>/agent_responses.jsonl`, `rag_responses.jsonl`, `meta.json`(시간 중앙값, p95) 저장. 표준 라이브러리만 씀 |
 | `to_predictions.py` | 응답을 채점기 예측 꼴로 바꿈 (로컬에서) |
 
-검증셋은 이 50문항으로 통일함(12-07). 질문과 정답은 정규화 파트 `n_data/scripts/search_eval_50.py`가 양식대로 만들고(100문항 후보에서 팀원 초안 JevExplore/jeve-graphdb#172의 단계 L1~L7 칸마다 하나), `search_eval_50_check.py`가 따로 짠 코드로 정답을 다시 계산해 검증함. 검색 데이터와 정답 모두 d_raw 200명 기준. 정답 파일과 채점기(`score.py`)는 정규화 파트 로컬에만 둠.
+검증셋은 36문항(L1~L6, `n_data/after/search_eval_36/questions.jsonl`)으로 통일함(12-09). 검색 데이터와 정답 모두 d_raw 200명 기준. 정답 파일과 채점기(`score.py`)는 정규화 파트 로컬에만 둠.
 
 ## 같은 조건인지 (12-08, k8s 설정과 코드 기준)
 
@@ -167,7 +167,7 @@ BEFORE=$(cat compare/results/$RUN.before) && AFTER=$(state) && test -n "$BEFORE"
 ```bash
 # 예측 파일은 4단계에서 pod 안에서 만들어 같이 가져옴 (재시도 폴더까지 합친 것). 세 회, 두 서비스 모두 채점
 # jeve-agent 레포 맨 위에서. n_data는 레포 옆 폴더(JevE/n_data)
-gold=../n_data/after/search_eval_50/questions.jsonl   # 0단계에서 정답을 다시 계산했다면 그 파일로 바꿈
+gold=../n_data/after/search_eval_36/questions.jsonl   # 0단계에서 정답을 다시 계산했다면 그 파일로 바꿈
 # 정답 파일의 ID와 질문 문장이 세 회에서 실제로 실행한 질문(각 회 meta.json)과 같은지 먼저 봄
 python3 -c "
 import json, sys
