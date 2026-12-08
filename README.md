@@ -11,11 +11,12 @@
 
 ## 코드 및 배포 구조
 
-- 서비스 코드(`rag_baseline`, `Dockerfile`)는 정규화 파트에서 이전 예정
-- 코드 이전 시 `Dockerfile`에 숫자 UID를 지정할 것(예: `USER 10001:10001`). `runAsNonRoot: true`라 `USER app`처럼 이름만 두면 kubelet이 비루트 여부를 확인하지 못해 컨테이너 시작을 거부함
+- 서비스 코드는 `app/`, 이미지는 루트 `Dockerfile`. 정규화 파트 로컬 `rag_baseline`에서 옮겨 옴
+- `Dockerfile`은 숫자 UID(`USER 10001:10001`)로 둠. `runAsNonRoot: true`라 `USER app`처럼 이름만 두면 kubelet이 비루트 여부를 확인하지 못해 컨테이너 시작을 거부함
+- 저장소는 이미지 기본값 `RAG_STORE_BACKEND=pgvector`로 RDS `rag` 스키마를 씀. 접속 정보는 `rag-rds` 시크릿의 `PG*` 값. 테이블(`rag.document`, `rag.chunk`)은 서비스가 처음 뜰 때 직접 만듦
 - `Dockerfile`이 없는 상태에서는 `deploy.yml`이 빌드·배포를 건너뛰도록 가드해 둠
 - 이미지 태그: `rag-<commit_sha>-<run_id>-<run_attempt>`
-- 컨테이너 시작 시 `initContainer`(`fetch-raw`)가 S3 `n_data/n_raw/` 원천 파일만 `/data/n_raw`에 동기화하고, 앱 컨테이너는 읽기 전용으로 마운트함
+- 컨테이너 시작 시 `initContainer`(`fetch-raw`)가 S3 `n_data/n_raw/` 원천 파일만 `/data/n_raw`에 동기화하고 (경로 이름은 n_raw지만 jeve-jev와 같은 곳이고 내용은 오타 판 d_raw), 앱 컨테이너는 읽기 전용으로 마운트함
 - 팀 CPU limits 쿼터(8코어) 여유를 맞추기 위해 `replicas: 1`, `strategy: Recreate`, `requests: 200m / 512Mi`, `limits: 500m / 1Gi`로 설정함
 
 ## 배포 전 필요한 설정
@@ -24,3 +25,37 @@
 2. EKS(`p2-3`) 기존 리소스: `s3-access` ServiceAccount, `s3-config` ConfigMap, `app-secrets` Secret(`OPENAI_API_KEY`, `INTERNAL_API_TOKEN`)
 3. EKS(`p2-3`) 신규 Secret: `rag-rds`(`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE=require`)
 4. RDS: `rag` 스키마 및 전용 계정(`p23_rag_app`, `CONNECTION LIMIT 5`, `search_path = rag, public`)
+
+## 서비스 구성
+
+| 단계 | 내용 |
+|---|---|
+| 적재 | 원천 d_raw(`/data/n_raw`에 받은 S3 파일)를 사람마다 섹션 5~7개 덩어리로 나눔 → `text-embedding-3-large`(1536차원) → `rag.chunk` |
+| 검색 | 질문에서 검색어 1~3개 → BM25(단어, 글자 2-gram) + 벡터(`<#>`)를 RRF로 합침 → 덩어리 상위 120개 → 후보 60명 |
+| 판단 | 후보마다 `gpt-6-sol` 한 번(요약 + 걸린 덩어리, 최대 12,000자). 동시 호출 수는 `RAG_WORKERS` |
+| 날짜 | LLM 프롬프트 끝에 요청마다 오늘 날짜(한국 시간)를 붙임. LLM은 오늘을 몰라 '지금', '최근', '내년'을 잘못 읽기 때문. 평가에서 고정하려면 `RAG_TODAY=YYYYMMDD` |
+| reranker | 쓰지 않음(GPU 없음). 코드는 남아 있지만 이미지에 의존성을 넣지 않아 꺼진 상태 |
+
+`/rag/*`는 `X-Internal-Token` 헤더가 `app-secrets`의 `INTERNAL_API_TOKEN`과 같아야 함(틀리면 401). 토큰이 비어 있으면 서비스가 시작하지 않음. 기본 `/health`는 인증 없이 확인하고, 모델을 예열하는 `/health?warm=true`는 같은 내부 인증을 사용함
+
+| API | 내용 |
+|---|---|
+| `GET /health` | 상태, 모델, 적재된 사람 수와 덩어리 수 |
+| `POST /rag/ingest` | 본문이 없거나 `{}`면 전부 적재, `{"only": ["V0201"]}`면 그 사람만. 원천·청크·임베딩 설정·적재 기준일이 같은 사람은 건너뜀 |
+| `POST /rag/search` | `{"question": "..."}`. 답(`people`, `count`, `answer_text`), 후보별 판단과 근거 행, 단계별 시간(`timings`), 토큰(`usage`) |
+
+첫 배포 직후에는 `rag` 스키마가 비어 있어 `/health`가 `people: 0`으로 뜸. 적재는 한 번 직접 부름(200명 약 1분)
+
+```bash
+# INTERNAL_API_TOKEN을 app-secrets에서 주입한 curl pod 안에서
+curl -sS -X POST http://jeve-rag:8100/rag/ingest -H "X-Internal-Token: ${INTERNAL_API_TOKEN}"
+curl -sS http://jeve-rag:8100/health
+```
+
+로컬 실행은 `.env.example`을 `.env`로 복사해 채우고 `uvicorn app.main:app --port 8100`. `RAG_STORE_BACKEND`를 비우면 로컬 SQLite(`output/rag.sqlite`)를 씀
+
+## 검색 비교
+
+`compare/`에 우리 검색 방식(검색 에이전트)과 현업 검색 방식(`jeve-rag`)을 같은 질문 50개(검증셋, L1~L7)로 부르는 실행기와 질문을 둠. 질문은 `compare/질문_생성양식.md` 규칙대로 만들었고, 정답과 채점기는 정규화 파트 로컬에만 있음. 실행 방법은 [compare/README.md](compare/README.md)
+
+`jeve-rag`는 현업 방식을 간소화한 구현이라 비교에서 더 고치지 않음 (12-07). 알려진 한계: 동명이인 기준 인물은 소속 팀으로만 가림(팀이 없으면 사람 코드 순 첫 사람), 순위 질문은 따로 줄 세우지 않음, 적재 중 검색이나 모델 교체 뒤 재적재는 고려하지 않음

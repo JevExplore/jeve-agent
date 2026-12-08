@@ -1,0 +1,105 @@
+"""run.py 응답을 채점기(score.py) 예측 꼴로 바꾼다. 로컬에서 정답과 함께 쓴다.
+
+    python3 to_predictions.py results/1207 [results/1207_retry ...]
+    → results/1207/agent_predictions.jsonl, rag_predictions.jsonl
+
+- 우리 방식: status ready면 people의 person_id, end(되묻기, 안내)면 빈 답("답 없음")으로 채점
+- 현업 방식: people의 person_id와 evidence_rows, uncertain, count
+- 시간 초과, HTTP 오류, 형식이 다른 응답은 빈 답으로 바꾸지 않고 멈춘다 (정답이 빈 목록인 질문이 맞은 것으로 채점되지 않게).
+  실패한 질문만 같은 서비스 주소에서 다시 돌린 폴더를 뒤에 붙이면 문항마다 처음 확인한 유효 응답을 사용한다.
+- 첫 폴더 meta.json의 질문 목록(ID와 문장)이 기준이다. 응답이 없는 질문, 문장이 다른 질문(다른 질문 파일로 돌린 응답)이 있어도 멈춘다
+  모든 대상의 응답이 유효한 경우에만 예측 파일을 갱신한다.
+"""
+import json
+import sys
+from pathlib import Path
+
+
+def valid_people(people):
+    return isinstance(people, list) and all(
+        isinstance(p, dict) and isinstance(p.get("person_id"), str) and p["person_id"].strip() for p in people)
+
+
+def valid(name, r):
+    """HTTP 200이고 본문이 서비스 응답 꼴인지. run.py 시간 통계도 같은 검사를 쓴다."""
+    res = r.get("response")
+    if r.get("status") != 200 or not isinstance(res, dict):
+        return False
+    if name == "agent":
+        return res.get("status") == "end" or (res.get("status") == "ready" and valid_people(res.get("people")))
+    return valid_people(res.get("people")) and valid_people(res.get("uncertain") or [])
+
+
+def agent(r):
+    res = r["response"]
+    people = (res.get("people") or []) if res.get("status") == "ready" else []
+    ids = [p["person_id"] for p in people]
+    total = res.get("total") if res.get("status") == "ready" else None
+    return dict(id=r["id"], person_ids=ids, evidence={}, uncertain_person_ids=[],
+                count=total if total is not None else len(ids), end=res.get("status") == "end")
+
+
+def rag(r):
+    res = r["response"]
+    people = [p for p in res.get("people") or [] if p.get("person_id")]
+    return dict(id=r["id"], person_ids=[p["person_id"] for p in people],
+                evidence={p["person_id"]: p.get("evidence_rows", []) for p in people},
+                uncertain_person_ids=[p["person_id"] for p in res.get("uncertain") or []],
+                count=res.get("count") if res.get("count") is not None else len(people))
+
+
+def main():
+    folders = [Path(a) for a in sys.argv[1:]]
+    if not folders:
+        sys.exit("사용법: to_predictions.py <원본 실행 폴더> [재시도 폴더 ...]")
+    folder = folders[0]
+    meta_path = folder / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+    expected = meta.get("questions_by_id")
+    if not expected:
+        sys.exit(f"{meta_path}에 질문 목록(questions_by_id)이 없다. 지금 run.py로 다시 돌린 폴더를 첫 번째로 준다")
+    targets = meta["targets"]
+    retry_targets = {}
+    for retry_folder in folders[1:]:
+        retry_meta = retry_folder / "meta.json"
+        if not retry_meta.is_file():
+            sys.exit(f"{retry_meta}에서 재시도 대상 서비스 주소를 확인할 수 없습니다.")
+        retry_targets[retry_folder] = json.loads(retry_meta.read_text(encoding="utf-8")).get("targets", {})
+
+    failed, predictions = {}, {}
+    for name, convert in (("agent", agent), ("rag", rag)):
+        if name not in targets:
+            continue
+        responses = {}
+        for f in folders:
+            src = f / f"{name}_responses.jsonl"
+            if not src.is_file():
+                continue
+            if f in retry_targets and retry_targets[f].get(name) != targets[name]:
+                sys.exit(f"{f}: {name} 재시도 주소가 기준 실행과 다릅니다.")
+            with src.open(encoding="utf-8") as response_file:
+                for line in response_file:
+                    record = json.loads(line)
+                    question_id = record.get("id")
+                    if question_id in expected and record.get("question") == expected[question_id] and valid(name, record):
+                        responses.setdefault(question_id, record)
+        bad = [question_id for question_id in expected if question_id not in responses]
+        if bad:
+            failed[name] = bad
+            continue
+        predictions[name] = [convert(responses[i]) for i in expected]
+
+    if failed:
+        for name, bad in failed.items():
+            print(f"{name} 응답 실패 {len(bad)}개: {','.join(bad)}")
+        sys.exit("실패한 질문을 run.py --targets <서비스> --only <ID> --out <새 폴더>로 다시 돌리고 그 폴더를 뒤에 붙여 실행")
+
+    for name, rows in predictions.items():
+        with (folder / f"{name}_predictions.jsonl").open("w", encoding="utf-8") as f:
+            for row in rows:
+                f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        print(name, len(rows), "개, 답 없음", sum(not r["person_ids"] for r in rows))
+
+
+if __name__ == "__main__":
+    main()

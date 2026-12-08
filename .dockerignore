@@ -1,0 +1,8 @@
+.git
+.github
+k8s
+*.md
+.env
+.env.*
+__pycache__/
+compare

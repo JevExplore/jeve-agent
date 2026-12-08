@@ -1,0 +1,6 @@
+openai
+numpy
+fastapi
+uvicorn
+httpx
+psycopg[binary]   # 실제 환경 저장소 (RAG_STORE_BACKEND=pgvector)

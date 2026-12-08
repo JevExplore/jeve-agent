@@ -1,0 +1,200 @@
+"""덩어리 저장. 두 가지 중 하나를 쓴다 (메서드는 같다).
+
+- Store (기본, 로컬): SQLite 파일 + numpy. 벡터 전체를 메모리에서 비교한다.
+- PgStore (실제 환경, RAG_STORE_BACKEND=pgvector): PostgreSQL `rag` 스키마 + pgvector. 벡터 검색은 DB가 한다.
+  접속은 libpq 환경 변수(PGHOST, PGPORT, PGDATABASE, PGUSER, PGPASSWORD, PGSSLMODE).
+  `vector` 확장은 관리자가 미리 켠다(인프라팀_비교배포_요청.md 3장). 테이블은 처음 뜰 때 만든다.
+
+벡터 비교는 둘 다 내적이다(OpenAI 임베딩은 길이가 1이라 코사인과 같다). pgvector도 색인 없이 전체를 비교해서
+두 저장소의 검색 결과가 같다. 덩어리가 수십만 개로 늘면 HNSW 색인을 더한다.
+"""
+import json
+import os
+import sqlite3
+import threading
+import time
+
+import numpy as np
+
+from .config import EMBED_DIM, STORE_PATH
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS document (person_id TEXT PRIMARY KEY, source TEXT, content_hash TEXT, ingested_at REAL);
+CREATE TABLE IF NOT EXISTS chunk (
+  chunk_id TEXT PRIMARY KEY, person_id TEXT NOT NULL, section TEXT, part TEXT, header TEXT, text TEXT,
+  row_ids TEXT, period_from TEXT, period_to TEXT, embedding BLOB, embed_model TEXT);
+CREATE INDEX IF NOT EXISTS idx_chunk_person ON chunk(person_id);
+"""
+
+PG_SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS rag.document (
+  person_id    text PRIMARY KEY,
+  source       text,
+  content_hash text,
+  ingested_at  timestamptz
+);
+CREATE TABLE IF NOT EXISTS rag.chunk (
+  chunk_id    text PRIMARY KEY,
+  person_id   text NOT NULL REFERENCES rag.document(person_id) ON DELETE CASCADE,
+  section     text, part text, header text, text text,
+  row_ids     text[],
+  period_from text, period_to text,
+  embedding   vector({EMBED_DIM}),
+  embed_model text
+);
+CREATE INDEX IF NOT EXISTS chunk_person_idx ON rag.chunk (person_id);
+"""
+
+CHUNK_COLUMNS = "chunk_id, person_id, section, part, header, text, row_ids, period_from, period_to"
+
+
+def validated_vectors(chunks, vectors):
+    matrix = np.asarray(vectors, dtype=np.float32)
+    if matrix.shape != (len(chunks), EMBED_DIM) or not np.isfinite(matrix).all():
+        raise ValueError("청크마다 유효한 임베딩 벡터가 하나씩 필요합니다.")
+    return matrix
+
+
+def open_store():
+    """RAG_STORE_BACKEND=pgvector면 PostgreSQL, 아니면 SQLite(RAG_STORE 경로)."""
+    if os.getenv("RAG_STORE_BACKEND", "sqlite") == "pgvector":
+        return PgStore()
+    return Store(STORE_PATH)
+
+
+class Store:
+    def __init__(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(str(path), check_same_thread=False)
+        self.db.executescript(SCHEMA)
+        expected_bytes = EMBED_DIM * np.dtype(np.float32).itemsize
+        incompatible = self.db.execute(
+            "SELECT 1 FROM chunk WHERE embedding IS NULL OR length(embedding) != ? LIMIT 1",
+            (expected_bytes,),
+        ).fetchone()
+        if incompatible:
+            self.db.close()
+            raise ValueError("기존 SQLite 임베딩 차원이 설정과 다릅니다. 새 SQLite 파일에 전체 적재하세요.")
+        self.matrix = None
+
+    def content_hash(self, person_id):
+        row = self.db.execute("SELECT content_hash FROM document WHERE person_id = ?", (person_id,)).fetchone()
+        return row[0] if row else None
+
+    def replace_person(self, person_id, source, content_hash, chunks, vectors, embed_model):
+        """그 사람의 덩어리를 모두 지우고 새로 넣는다 (사람 단위로 통째로)."""
+        vectors = validated_vectors(chunks, vectors)
+        with self.db:
+            self.db.execute("DELETE FROM chunk WHERE person_id = ?", (person_id,))
+            self.db.executemany(
+                "INSERT INTO chunk VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                [(c["chunk_id"], person_id, c["section"], c["part"], c["header"], c["text"], json.dumps(c["row_ids"]),
+                  c["period_from"], c["period_to"], np.asarray(v, dtype=np.float32).tobytes(), embed_model)
+                 for c, v in zip(chunks, vectors)])
+            self.db.execute("INSERT OR REPLACE INTO document VALUES (?,?,?,?)", (person_id, source, content_hash, time.time()))
+
+    def load(self):
+        """덩어리 목록 (chunk_id 순). 벡터는 이 저장소 안에 두고 nearest에서 쓴다."""
+        rows = self.db.execute(f"SELECT {CHUNK_COLUMNS}, embedding FROM chunk ORDER BY chunk_id").fetchall()
+        chunks = [dict(chunk_id=r[0], person_id=r[1], section=r[2], part=r[3], header=r[4], text=r[5],
+                       row_ids=json.loads(r[6]), period_from=r[7], period_to=r[8]) for r in rows]
+        self.matrix = np.vstack([np.frombuffer(r[9], dtype=np.float32) for r in rows]) if rows else np.zeros((0, EMBED_DIM), np.float32)
+        return chunks
+
+    def nearest(self, vector, limit):
+        """벡터가 가까운 덩어리의 순번 (load가 돌려준 목록 기준), 가까운 순."""
+        return [int(i) for i in np.argsort(-(self.matrix @ np.asarray(vector, dtype=np.float32)))[:limit]]
+
+    def counts(self):
+        return dict(people=self.db.execute("SELECT COUNT(*) FROM document").fetchone()[0],
+                    chunks=self.db.execute("SELECT COUNT(*) FROM chunk").fetchone()[0])
+
+
+def to_vector(values):
+    return "[" + ",".join(f"{float(x):.9g}" for x in values) + "]"
+
+
+class PgStore:
+    def __init__(self):
+        import psycopg   # 실제 환경에서만 필요 (requirements.txt)
+        self.psycopg = psycopg
+        self.lock = threading.Lock()
+        self.db = None
+        self.position = {}
+        with self.cursor() as cur:
+            cur.execute("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
+            if cur.fetchone() is None:
+                raise RuntimeError("pgvector 확장이 없다. 관리자 계정으로 CREATE EXTENSION vector; 를 먼저 실행")
+            cur.execute(PG_SCHEMA)
+
+    def connect(self):
+        if self.db is None or self.db.closed or self.db.broken:
+            self.db = self.psycopg.connect("", autocommit=True, connect_timeout=10)   # PG* 환경 변수로 접속
+        return self.db
+
+    class _Cursor:
+        def __init__(self, store):
+            self.store = store
+
+        def __enter__(self):
+            self.store.lock.acquire()
+            try:
+                self.cur = self.store.connect().cursor()
+            except Exception:
+                self.store.lock.release()
+                raise
+            return self.cur
+
+        def __exit__(self, *exc):
+            try:
+                self.cur.close()
+            finally:
+                self.store.lock.release()
+
+    def cursor(self):
+        return PgStore._Cursor(self)
+
+    def content_hash(self, person_id):
+        with self.cursor() as cur:
+            cur.execute("SELECT content_hash FROM rag.document WHERE person_id = %s", (person_id,))
+            row = cur.fetchone()
+        return row[0] if row else None
+
+    def replace_person(self, person_id, source, content_hash, chunks, vectors, embed_model):
+        """사람 단위로 통째로 바꾼다 (한 트랜잭션)."""
+        vectors = validated_vectors(chunks, vectors)
+        with self.lock:
+            db = self.connect()
+            with db.transaction(), db.cursor() as cur:
+                cur.execute("INSERT INTO rag.document VALUES (%s, %s, %s, now()) ON CONFLICT (person_id) DO UPDATE "
+                            "SET source = EXCLUDED.source, content_hash = EXCLUDED.content_hash, ingested_at = now()",
+                            (person_id, source, content_hash))
+                cur.execute("DELETE FROM rag.chunk WHERE person_id = %s", (person_id,))
+                cur.executemany(
+                    "INSERT INTO rag.chunk VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s)",
+                    [(c["chunk_id"], person_id, c["section"], c["part"], c["header"], c["text"], list(c["row_ids"]),
+                      c["period_from"], c["period_to"], to_vector(v), embed_model)
+                     for c, v in zip(chunks, vectors)])
+
+    def load(self):
+        with self.cursor() as cur:
+            cur.execute(f"SELECT {CHUNK_COLUMNS} FROM rag.chunk ORDER BY chunk_id")
+            rows = cur.fetchall()
+        chunks = [dict(chunk_id=r[0], person_id=r[1], section=r[2], part=r[3], header=r[4], text=r[5],
+                       row_ids=list(r[6] or []), period_from=r[7], period_to=r[8]) for r in rows]
+        self.position = {c["chunk_id"]: i for i, c in enumerate(chunks)}
+        return chunks
+
+    def nearest(self, vector, limit):
+        """pgvector 내적 거리(<#>)로 가까운 순. 결과는 load 목록의 순번으로 바꿔 준다."""
+        with self.cursor() as cur:
+            cur.execute("SELECT chunk_id FROM rag.chunk ORDER BY embedding <#> %s::vector LIMIT %s",
+                        (to_vector(vector), limit))
+            ids = [r[0] for r in cur.fetchall()]
+        return [self.position[i] for i in ids if i in self.position]
+
+    def counts(self):
+        with self.cursor() as cur:
+            cur.execute("SELECT (SELECT COUNT(*) FROM rag.document), (SELECT COUNT(*) FROM rag.chunk)")
+            people, chunks = cur.fetchone()
+        return dict(people=people, chunks=chunks)
