@@ -27,12 +27,28 @@
 - C는 OpenAI가 로그 확률을 빼먹고 준 응답(회당 0~111건)이 카드로 가면서 회차마다 카드 수가 흔들림
 - 자세한 방법, 오류 목록, 한계는 [보고서](lab-StructuredOutput/report/structured_output_보고서_1205_오타.md)
 
+## 사람 확인 비율 (Jev)
+
+Jev에 넣을수록 사람 확인(User2 카드)으로 가는 행이 줄어듦. 사전에 표현이 쌓이기 때문.
+
+![사람 확인 비율](lab-StructuredOutput/Jev_vs_StrOutput/03_HITL비율.png)
+
+| 구간 | 묶음별 비율 | 구간 평균 |
+| --- | --- | --- |
+| 적재 (과거 이력 1~3,076행, 769행씩) | 27.8% → 25.9% → 22.8% → 19.3% | **24.0%** |
+| 운영 (2023년~ 3,077~4,300행, 612행씩) | 16.2% → 14.9% | **15.5%** |
+
+- 비율 = 카드가 1장 이상 붙은 행 ÷ 묶음 행 수, Jev 오타 원문 3회 평균. 전체로는 4,300행 중 928행(21.6%). 위 표의 카드 1,012장은 갈래(고객사/프로젝트, 기술, 역할)별 장 수라 행 수와 다름
+- 순서는 Jev에 넣은 순서. 적재 구간은 이력서 순서(V0001부터)라 연도가 섞여 있고, 운영 구간은 날짜순. 적재 구간에 2023년 이후 시작 프로젝트는 없음
+- 목표 10%에는 아직 못 미침
+- 프로젝트 시작 연도로 나누면 2023 18.2%, 2024 13.7%, 2025 12.7%, 2026 18.9%로 흔들림. 연도마다 행이 245~351개뿐이라 반복되는 표현("사업관리", "팀장", 새 연도 프로젝트명) 몇 장으로도 크게 움직임
+
 ## 폴더
 
 | 위치 | 내용 |
 | --- | --- |
 | [`lab-StructuredOutput/Jev_vs_StrOutput.md`](lab-StructuredOutput/Jev_vs_StrOutput.md) | 발표용 요약. 결론, 말할 거리, 예상 질문 |
-| [`lab-StructuredOutput/Jev_vs_StrOutput/`](lab-StructuredOutput/Jev_vs_StrOutput/) | 발표 그림 3장: 구조, 성능, 흔들림 |
+| [`lab-StructuredOutput/Jev_vs_StrOutput/`](lab-StructuredOutput/Jev_vs_StrOutput/) | 발표 그림 4장: 구조, 성능, 흔들림, 사람 확인 비율 |
 | [`lab-StructuredOutput/report/`](lab-StructuredOutput/report/) | 보고서 전체(md, docx)와 보고서 그림 3장 |
 | [`lab-StructuredOutput/structured/`](lab-StructuredOutput/structured/) | 실험 코드: 판정기 A, B, C, 실행, 채점, 그림 |
 | [`lab-StructuredOutput/results/numbers.json`](lab-StructuredOutput/results/numbers.json) | 보고서 표에 쓴 숫자 (`final_report --typo --numbers` 출력) |
@@ -97,4 +113,4 @@ PYTHONPATH=. python -m structured.final_report --typo --numbers
 python -m unittest discover -s structured -p "test_*.py"
 ```
 
-발표 그림 3장은 `lab-StructuredOutput/structured/summary_charts.py`, `lab-StructuredOutput/structured/summary_diagram.py` (숫자를 코드에 적어 둔 그림, 저장 폴더를 인자로 줌). 그림은 headless Chrome으로 찍음(macOS Chrome 경로가 코드에 있음).
+발표 그림 중 구조, 성능, 흔들림은 `lab-StructuredOutput/structured/summary_charts.py`, `lab-StructuredOutput/structured/summary_diagram.py` (숫자를 코드에 적어 둔 그림, 저장 폴더를 인자로 줌). 사람 확인 비율은 `python structured/summary_hitl.py <output 폴더> <저장 폴더>` (`typo2-jev-r1~r3` 실행 결과에서 계산). 그림은 headless Chrome으로 찍음(macOS Chrome 경로가 코드에 있음).
