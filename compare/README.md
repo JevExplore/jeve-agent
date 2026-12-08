@@ -50,7 +50,7 @@ kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)' 
 # pod 이름, UID, 재시작 수를 BEFORE에 남김. 배포로 pod가 바뀌면 재시작 수는 0 그대로라 UID로 봄 (5단계에서 비교)
 state() { kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)' --sort-by=.metadata.name --no-headers \
   -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,RESTARTS:.status.containerStatuses[*].restartCount'; }
-BEFORE=$(state); echo "$BEFORE"
+BEFORE=$(state) && test -n "$BEFORE" && echo "$BEFORE"   # 아무것도 안 나오면 조회 실패. 다시 실행
 ```
 - 시작 시각, 검토 대기 카드 수 (미확정 카드가 많을수록 그래프가 불리)
 
@@ -91,14 +91,21 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "
 # 진행 확인 (질문마다 한 줄, 회가 끝나면 마지막 줄이 서비스별 시간 요약)
 kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "tail -n 2 /tmp/$RUN/compare/results/run*.log; ls /tmp/$RUN/compare/results"
 ```
-- `complete`가 없는데 반복이 멈췄으면(예: run2 도중 연결 오류) 마지막 로그의 오류를 보고, 멈춘 회를 `_failed`로 옮긴 뒤 그 회부터 끝까지 다시 돌리고 `complete`를 씀. 아래는 run2에서 멈춘 경우
+- **어떤 회를 다시 돌려야 할 때** (반복이 중간에 멈춤, 4단계에서 시간 초과 발견. 서비스 pod가 바뀐 경우는 5단계 안내대로 새 RUN으로 3회 전부): `FROM`에 그 회 번호를 넣고 아래를 실행함. 완료 표시를 지우고, 그 회부터 run3까지의 결과, 로그, 재시도를 `results/failed_시각/`로 옮긴 뒤 그 회부터 끝까지 다시 돌림. 끝나면 `complete`가 다시 생기고 4단계부터 다시 함
 
 ```bash
+FROM=2
 kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "
   cd /tmp/$RUN/compare
-  mv results/run2 results/run2_failed; mv results/run2.log results/run2_failed.log
-  for r in 2 3; do python3 run.py questions_only.jsonl --out results/run\$r > results/run\$r.log 2>&1; done
-  echo $RUN > results/complete
+  rm -f results/complete
+  old=results/failed_\$(date +%H%M%S); mkdir \$old
+  for r in \$(seq $FROM 3); do for f in results/run\$r results/run\$r.log results/run\${r}_*; do [ -e \$f ] && mv \$f \$old/; done; done
+  nohup sh -ec '
+    for r in \$(seq $FROM 3); do
+      python3 run.py questions_only.jsonl --out results/run\$r > results/run\$r.log 2>&1
+    done
+    echo $RUN > results/complete
+  ' </dev/null >/dev/null 2>&1 &
 "
 ```
 
@@ -108,7 +115,7 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "
 ```bash
 kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/$RUN/compare && rc=0; for r in 1 2 3; do echo run\$r; python3 to_predictions.py results/run\$r || rc=1; done; exit \$rc"
 ```
-- 로그(`results/runN.log`)에 상태가 `None`인 줄(시간 초과, 연결 오류)이 있으면 그 질문만 재시도하지 않고 **그 회 전체를 다시 돌림** (3단계 끝의 "멈춘 회" 방법, 서버에 남은 요청이 끝난 뒤). 끊긴 요청이 서버에서 계속 돌아 뒤 질문의 시간까지 늘었을 수 있어서. 상태가 200이 아닌 HTTP 오류나 형식 오류만 아래처럼 질문 단위로 재시도
+- 로그(`results/runN.log`)에 상태가 `None`인 줄(시간 초과, 연결 오류)이 있으면 그 질문만 재시도하지 않고 **그 회부터 다시 돌림** (3단계 끝의 "어떤 회를 다시 돌려야 할 때", 서버에 남은 요청이 끝난 뒤). 끊긴 요청이 서버에서 계속 돌아 뒤 질문의 시간까지 늘었을 수 있어서. 상태가 200이 아닌 HTTP 오류나 형식 오류만 아래처럼 질문 단위로 재시도
 - 실패한 질문이 나오면 그 서비스, 그 질문만 다시 돌리고, 원래 폴더 뒤에 재시도 폴더를 붙여 다시 변환함. 세 회 모두 통과해야 5단계로
 
 ```bash
@@ -120,7 +127,7 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare
 ```bash
 # 아래가 모두 맞을 때만 가져오고 pod를 지움
 # 두 서비스 pod가 1단계와 같음(UID, 재시작 수) / 로컬에 같은 이름 폴더 없음 / complete가 이번 RUN / 예측 파일 6개 있음 / 복사 성공
-test "$(state)" = "$BEFORE" && \
+AFTER=$(state) && test -n "$BEFORE" && test "$AFTER" = "$BEFORE" && \
   test ! -e compare/results/$RUN && \
   test "$(kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- cat /tmp/$RUN/compare/results/complete)" = "$RUN" && \
   kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare/results && for r in 1 2 3; do test -f run\$r/agent_predictions.jsonl; test -f run\$r/rag_predictions.jsonl; done" && \
@@ -129,7 +136,7 @@ test "$(state)" = "$BEFORE" && \
   test -f compare/results/$RUN/complete && \
   kubectl --context p2-3 -n p2-3 delete pod rag-eval-cmp && echo "가져옴: compare/results/$RUN"
 ```
-- 첫 줄에서 멈추면 실행 중에 서비스 pod가 재시작했거나 바뀐 것. 새 `RUN`으로 3단계부터 3회를 다시 돌림 (BEFORE도 그때 다시 남김)
+- 첫 줄에서 멈추면 실행 중에 서비스 pod가 재시작했거나 바뀐 것(또는 조회 실패). `echo "$BEFORE"; state`로 비교해 언제 바뀌었는지 보고, 새 `RUN`으로 3단계부터 3회를 다시 돌림 (BEFORE도 그때 다시 남김)
 - 로컬에는 `compare/results/$RUN/run1` 등으로 받음. 실행마다 폴더가 달라 리허설이나 같은 날 다른 실행과 섞이지 않음
 - 중간에 하나라도 실패하면 pod는 남아 있음. 복사가 도중에 끊겨 `compare/results/$RUN`이 일부만 생겼으면 그 폴더를 휴지통으로 옮기고 위 명령을 다시 실행함
 
@@ -145,10 +152,10 @@ test "$(state)" = "$BEFORE" && \
 ```bash
 # 예측 파일은 4단계에서 pod 안에서 만들어 같이 가져옴 (재시도 폴더까지 합친 것). 세 회, 두 서비스 모두 채점
 gold=n_data/after/search_eval_50/questions.jsonl
-for r in 1 2 3; do for t in agent rag; do
+( for r in 1 2 3; do for t in agent rag; do
   echo "run$r $t"
-  python3 n_data/after/search_eval/score.py compare/results/$RUN/run$r/${t}_predictions.jsonl $gold || break 2
-done; done
+  python3 n_data/after/search_eval/score.py compare/results/$RUN/run$r/${t}_predictions.jsonl $gold || exit 1
+done; done ) || echo "채점 실패. 위 메시지 확인"
 ```
 
 - 우리 방식이 되묻기나 안내(`status: end`)로 끝난 질문은 빼지 않고 "답 없음"으로 채점
