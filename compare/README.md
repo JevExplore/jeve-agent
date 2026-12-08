@@ -46,6 +46,11 @@
 ```bash
 # 두 서비스 pod 상태, 재시작 수(RESTARTS), 노드(NODE)
 kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)' -o wide
+
+# pod 이름, UID, 재시작 수를 BEFORE에 남김. 배포로 pod가 바뀌면 재시작 수는 0 그대로라 UID로 봄 (5단계에서 비교)
+state() { kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)' --sort-by=.metadata.name --no-headers \
+  -o 'custom-columns=NAME:.metadata.name,UID:.metadata.uid,RESTARTS:.status.containerStatuses[*].restartCount'; }
+BEFORE=$(state); echo "$BEFORE"
 ```
 - 시작 시각, 검토 대기 카드 수 (미확정 카드가 많을수록 그래프가 불리)
 
@@ -101,8 +106,9 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "
 - HTTP 200이어도 형식이 깨진 응답, 빠진 질문은 로그만으로는 안 보임. 채점 변환(`to_predictions.py`)을 pod 안에서 먼저 돌려 확인함. 통과하면 예측 파일이 각 회 폴더에 생기고 5단계에서 같이 가져옴
 
 ```bash
-kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/$RUN/compare && for r in 1 2 3; do echo run\$r; python3 to_predictions.py results/run\$r; done"
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/$RUN/compare && rc=0; for r in 1 2 3; do echo run\$r; python3 to_predictions.py results/run\$r || rc=1; done; exit \$rc"
 ```
+- 로그(`results/runN.log`)에 상태가 `None`인 줄(시간 초과, 연결 오류)이 있으면 그 질문만 재시도하지 않고 **그 회 전체를 다시 돌림** (3단계 끝의 "멈춘 회" 방법, 서버에 남은 요청이 끝난 뒤). 끊긴 요청이 서버에서 계속 돌아 뒤 질문의 시간까지 늘었을 수 있어서. 상태가 200이 아닌 HTTP 오류나 형식 오류만 아래처럼 질문 단위로 재시도
 - 실패한 질문이 나오면 그 서비스, 그 질문만 다시 돌리고, 원래 폴더 뒤에 재시도 폴더를 붙여 다시 변환함. 세 회 모두 통과해야 5단계로
 
 ```bash
@@ -112,16 +118,18 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare
 **5. 끝나고**
 
 ```bash
-# 로컬에 같은 이름 폴더가 없고, complete에 이번 RUN이 적혀 있고, 복사가 성공했을 때만 pod를 지움
-test ! -e compare/results/$RUN && \
+# 아래가 모두 맞을 때만 가져오고 pod를 지움
+# 두 서비스 pod가 1단계와 같음(UID, 재시작 수) / 로컬에 같은 이름 폴더 없음 / complete가 이번 RUN / 예측 파일 6개 있음 / 복사 성공
+test "$(state)" = "$BEFORE" && \
+  test ! -e compare/results/$RUN && \
   test "$(kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- cat /tmp/$RUN/compare/results/complete)" = "$RUN" && \
+  kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare/results && for r in 1 2 3; do test -f run\$r/agent_predictions.jsonl; test -f run\$r/rag_predictions.jsonl; done" && \
   mkdir -p compare/results && \
   kubectl --context p2-3 -n p2-3 cp rag-eval-cmp:/tmp/$RUN/compare/results compare/results/$RUN && \
   test -f compare/results/$RUN/complete && \
-  kubectl --context p2-3 -n p2-3 delete pod rag-eval-cmp
-# 재시작 수가 1의 기록과 같은지. 실행 중 재시작한 서비스가 있으면 그 회는 다시 돌림
-kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)' -o wide
+  kubectl --context p2-3 -n p2-3 delete pod rag-eval-cmp && echo "가져옴: compare/results/$RUN"
 ```
+- 첫 줄에서 멈추면 실행 중에 서비스 pod가 재시작했거나 바뀐 것. 새 `RUN`으로 3단계부터 3회를 다시 돌림 (BEFORE도 그때 다시 남김)
 - 로컬에는 `compare/results/$RUN/run1` 등으로 받음. 실행마다 폴더가 달라 리허설이나 같은 날 다른 실행과 섞이지 않음
 - 중간에 하나라도 실패하면 pod는 남아 있음. 복사가 도중에 끊겨 `compare/results/$RUN`이 일부만 생겼으면 그 폴더를 휴지통으로 옮기고 위 명령을 다시 실행함
 
