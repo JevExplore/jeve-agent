@@ -6,69 +6,93 @@
 |---|---|
 | `질문_생성양식.md` | 질문을 만든 규칙. 사람 말투, 사전 별칭, 옆 키 오타 2%, 단계 L1~L7과 칸, 고르게 나누는 축, 정답 기준(실제 고객사), 검증 두 가지, 평가 규칙(3회 평균) |
 | `questions_only.jsonl` | 질문 50개 (`id` R01~R50, `question`만). 정답은 올리지 않음 |
-| `run.py` | 질문마다 두 서비스를 번갈아(`--parallel`이면 동시에) 부르고 `results/<폴더>/agent_responses.jsonl`, `rag_responses.jsonl`, `meta.json`(시간 중앙값, p95) 저장. 표준 라이브러리만 씀 |
+| `run.py` | 질문마다 두 서비스를 번갈아 부르고 (순서는 질문마다 뒤집음) `results/<폴더>/agent_responses.jsonl`, `rag_responses.jsonl`, `meta.json`(시간 중앙값, p95) 저장. 표준 라이브러리만 씀 |
 | `to_predictions.py` | 응답을 채점기 예측 꼴로 바꿈 (로컬에서) |
 
 검증셋은 이 50문항으로 통일함(12-07). 질문과 정답은 정규화 파트 `n_data/scripts/search_eval_50.py`가 양식대로 만들고(100문항 후보에서 팀원 초안 JevExplore/jeve-graphdb#172의 단계 L1~L7 칸마다 하나), `search_eval_50_check.py`가 따로 짠 코드로 정답을 다시 계산해 검증함. 검색 데이터와 정답 모두 d_raw 200명 기준. 정답 파일과 채점기(`score.py`)는 정규화 파트 로컬에만 둠.
 
-## 클러스터에서 돌리기
+## 같은 조건인지 (12-08, k8s 설정과 코드 기준)
 
-`jeve-rag` 적재가 끝난 뒤(`/health`에 `people: 200`), 사용자가 적은 시간에.
+| 항목 | 검색 에이전트 (jev) | `jeve-rag` | 같음 |
+|---|---|---|---|
+| 클러스터, 네임스페이스 | EKS `skala-pg`, `p2-3` | 같음 | 같음 |
+| pod | 1개, CPU 요청 0.2 한도 0.5코어, 메모리 한도 1Gi | 같음 | 같음 |
+| 노드 | 지정 없음 | 지정 없음 | 다를 수 있음. 실행 전에 `-o wide`로 노드를 적어 둠 |
+| 부르는 곳 | 비교 pod에서 클러스터 안 주소로, 한 번에 한 요청 | 같음 | 같음 |
+| 원천 | S3 `n_data/n_raw/`(내용은 d_raw) → jeve-jev 정규화 → RDS → Neo4j | 같은 S3 → RDS `rag` (pgvector) | 같은 d_raw |
+| OpenAI 키 | 운영 키 (`app-secrets`) | 같은 키 | 같음 |
+| LLM | `gpt-6-luna` (질문 분해, Text2Cypher) | `gpt-6-sol` (질문 분석, 후보마다 판단) | **다름**. RAG는 luna로 판단이 무너져 sol로 정함(12-04). 결과표에 적음 |
+| 날짜 | 그래프 `Meta.base_date` (없으면 오늘) | 한국 시간 오늘 | 다를 수 있으나 50문항 정답은 12-01~12-08 기준이 모두 같음(12-08 확인) |
+| 그 밖에 부르는 곳 | Jev API, Neo4j, Redis | RDS | 방식이 달라서 생기는 차이 (비교하려는 것) |
 
-| | 검색 에이전트 | 현업 방식 `jeve-rag` |
-|---|---|---|
-| 클러스터 안 주소 | `http://jeve-search-agent:8000` | `http://jeve-rag:8100` |
-| pod | 1개, CPU 0.5코어, 메모리 1Gi 한도 | 같음 (k8s 설정이 같아 자원 조건이 같음) |
-| LLM | 운영 OpenAI 키 | 같은 키. 후보 판단을 동시에 8개(`RAG_WORKERS`) |
-| 날짜 | 실행 당일 | 실행 당일 (프롬프트에 한국 시간 오늘) |
+자원, 네트워크, 키, 원천, 부르는 방식은 같게 맞춤. 다른 것은 LLM 모델과 검색 방식 자체이고, 둘 다 결과표에 적는다.
 
-- 두 서비스 모두 ClusterIP라 노트북에서는 부를 수 없음. 같은 네임스페이스에 비교 pod를 띄우고 그 안에서 부름. 노트북 네트워크가 시간에 섞이지 않음
-- 비교 pod는 0.2코어 (team-quota limits.cpu 8코어가 빠듯함). 다른 pod처럼 root가 아닌 사용자로 띄움
-- **동시 평가(`--parallel`, 권장)**: 질문마다 두 서비스를 같은 순간에 부르고 둘 다 끝나면 다음 질문. 서로 다른 pod라 CPU가 겹치지 않고, 같은 순간의 OpenAI 상태를 함께 겪어 시간 비교가 더 공정함. 한 서비스에는 여전히 한 번에 한 질문만 감. 1회 걸리는 시간이 두 서비스 합에서 느린 쪽 정도로 줄어듦 (50문항 15분 안팎). 옵션을 빼면 한 번에 하나씩 번갈아 부름 (30분 안팎)
-- 3회는 **한 번에 하나씩** (run1이 끝나면 run2). 세 회를 동시에 돌리면 0.5코어 pod 하나와 공유 OpenAI 키에 요청이 몰려 시간이 부풀음
-- `kubectl exec`를 그대로 붙잡고 돌리면 노트북이 잠들거나 연결이 끊길 때 실행도 죽음. pod 안에서 `nohup`으로 돌리고 로그로 확인
-- 아래 `--context p2-3`은 각자 kubeconfig의 context 이름으로 바꿈
+## 실행 가이드 (하루에 한 번에)
+
+**원칙**
+- 실행일 하루, 한 시간대에 3회 연속 (run1 → run2 → run3, 1회 30분 안팎, 모두 1시간 반 정도)
+- 한 회 안에서는 질문마다 두 서비스를 번갈아 부르고 순서를 뒤집음 (Q1 jev → rag, Q2 rag → jev …). `run.py` 기본값. `--parallel`은 쓰지 않음 (같은 OpenAI 키에 동시에 몰려 한도에 걸릴 수 있음)
+- 같은 질문을 연달아 3번 부르지 않음 (OpenAI 캐시로 2, 3회째가 빨라지고, 검색 에이전트 세션이 이어질 수 있음)
+
+**0. 전날까지**
+- `jeve-rag` 배포. 배포 워크플로는 `main`에서만 돎
+- RDS `rag` 스키마, `rag-rds` 시크릿 (인프라)
+- 첫 적재: `/rag/ingest` 한 번, `/health`에서 `people: 200`, `llm: gpt-6-sol`
+- 그래프 쪽: d_raw 200명 적재가 끝났는지
+- 팀에 OpenAI 키를 실행 시간대에 많이 쓴다고 알림 (RAG만 3회 약 $38)
+
+**1. 시작 전 기록 (결과표에 같이 씀)**
 
 ```bash
-# 0) 시작 전: 두 서비스 pod가 Running인지, 재시작 수(RESTARTS)를 적어 둠
-kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)'
+# 두 서비스 pod 상태, 재시작 수(RESTARTS), 노드(NODE)
+kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)' -o wide
+```
+- 시작 시각, 검토 대기 카드 수 (미확정 카드가 많을수록 그래프가 불리)
 
-# 1) 비교 pod (0.2코어 / 128Mi, root 아님, 4시간 뒤 스스로 끝남. 토큰은 app-secrets에서)
+**2. 비교 pod 띄우고 상태 확인**
+
+```bash
+# 0.2코어 / 128Mi, root 아님, 4시간 뒤 스스로 끝남. 토큰은 app-secrets에서
 kubectl --context p2-3 -n p2-3 run rag-eval-cmp --restart=Never --image=python:3.12-slim \
   --overrides='{"spec":{"securityContext":{"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}},"containers":[{"name":"rag-eval-cmp","image":"python:3.12-slim","command":["sleep","14400"],"env":[{"name":"INTERNAL_API_TOKEN","valueFrom":{"secretKeyRef":{"name":"app-secrets","key":"INTERNAL_API_TOKEN"}}}],"securityContext":{"allowPrivilegeEscalation":false,"capabilities":{"drop":["ALL"]}},"resources":{"requests":{"cpu":"50m","memory":"64Mi"},"limits":{"cpu":"200m","memory":"128Mi"}}}]}}'
 kubectl --context p2-3 -n p2-3 wait --for=condition=Ready pod/rag-eval-cmp --timeout=120s
 
-# 2) 비교 pod 안에서 두 서비스 상태 확인 (RAG는 people 200, llm gpt-6-sol)
-kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- python3 -c "import urllib.request as u; print(u.urlopen('http://jeve-rag:8100/health').read()[:300]); print(u.urlopen('http://jeve-search-agent:8000/health').read()[:300])"
-
-# 3) 실행기와 질문을 넣고 pod 안에서 백그라운드로 실행. run1이 끝나면 run2, run3으로 같은 줄을 다시
-kubectl --context p2-3 -n p2-3 cp compare rag-eval-cmp:/tmp/compare
-kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/compare && mkdir -p results && nohup python3 run.py questions_only.jsonl --parallel --out results/run1 > results/run1.log 2>&1 &"
-
-# 진행 확인. 끝나면 마지막 줄이 서비스별 시간 요약(JSON)
-kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- tail -n 3 /tmp/compare/results/run1.log
-
-# 4) 세 회가 다 끝나면 결과 가져오고 pod 지움. 재시작 수가 0)과 같은지 확인
-kubectl --context p2-3 -n p2-3 cp rag-eval-cmp:/tmp/compare/results compare/results
-kubectl --context p2-3 -n p2-3 delete pod rag-eval-cmp
-kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)'
+# 비교 pod 안에서 두 서비스 확인 (RAG people 200, llm gpt-6-sol / 에이전트 ready ok)
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- python3 -c "import urllib.request as u; print(u.urlopen('http://jeve-rag:8100/health').read()[:300]); print(u.urlopen('http://jeve-search-agent:8000/ready').read())"
 ```
 
-시간을 어떻게 재나
+**3. 3회를 한 번에 실행** (pod 안에서 백그라운드. 노트북 연결이 끊겨도 계속 돎)
 
-- 잰 시간은 비교 pod가 요청을 보내고 응답을 다 받을 때까지. 사용자가 기다리는 시간과 같음. 클러스터 안 통신은 몇 ms라 무시
-- 맨 앞 질문 1개는 시간에서 뺌(콜드 스타트, 응답은 채점에 씀). 두 서비스가 모두 정상 응답한 질문끼리만 중앙값과 p95를 냄 (`meta.json`)
-- RAG는 응답에 단계별 시간(`timings`: 질문 분석, 검색, 후보 판단)도 있어 어디서 시간이 드는지 나눠 볼 수 있음
+```bash
+kubectl --context p2-3 -n p2-3 cp compare rag-eval-cmp:/tmp/compare
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/compare && mkdir -p results && nohup sh -c 'for r in 1 2 3; do python3 run.py questions_only.jsonl --out results/run\$r > results/run\$r.log 2>&1; done' > /dev/null 2>&1 &"
 
-실행할 때 적어 둘 것 (결과 표에 같이 씀)
+# 진행 확인 (질문마다 한 줄, 회가 끝나면 마지막 줄이 서비스별 시간 요약)
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "tail -n 2 /tmp/compare/results/run*.log"
+```
 
-- 실행 시각. 세 회는 비슷한 시간대에 (OpenAI 응답 속도가 시간대마다 다름)
-- 검토 대기 카드 수 (미확정 카드가 많을수록 우리 쪽 그래프가 불리)
-- 두 서비스 재시작 수가 실행 전후로 같은지. 실행 중에 재시작했으면 그 회는 시간이 틀어지므로 다시 돌림
-- 실행 중 다른 작업이 같은 OpenAI 키를 많이 쓰지 않게 팀에 미리 알림. 한도(429)에 걸리면 RAG는 기다렸다 다시 부르므로 시간이 늘어남
-- 두 서비스 모두 실행 당일 날짜로 '지금', '최근', '내년'을 해석함. 정답 기준일(2026-12-01)과 실행일이 다르면 정답을 실행일로 다시 계산해 바뀌는 문항이 없는지 확인. RAG만 `RAG_TODAY`로 고정하면 두 서비스 날짜가 어긋나므로 고정하지 않음
+**4. 실패한 질문** (같은 날 바로)
+- 로그에서 상태가 200이 아닌 줄, 또는 채점 변환(`to_predictions.py`)이 알려 준 질문만 다시 돌림. 3회가 다 끝난 뒤에
+
+```bash
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/compare && python3 run.py questions_only.jsonl --targets rag --only R12,R30 --out results/run1_retry"
+```
+
+**5. 끝나고**
+
+```bash
+kubectl --context p2-3 -n p2-3 cp rag-eval-cmp:/tmp/compare/results compare/results
+kubectl --context p2-3 -n p2-3 delete pod rag-eval-cmp
+# 재시작 수가 1의 기록과 같은지. 실행 중 재시작한 서비스가 있으면 그 회는 다시 돌림
+kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)' -o wide
+```
+
+**잰 것과 남는 것**
+- 회마다 `results/runN/`에 `agent_responses.jsonl`, `rag_responses.jsonl` (질문, HTTP 상태, 걸린 초, 응답 원문), `meta.json` (질문 목록, 시작과 끝 시각, 서비스별 중앙값, p95, 평균, 실패 수)
+- 시간은 비교 pod가 요청을 보내고 응답을 다 받을 때까지 (사용자가 기다리는 시간). 맨 앞 질문 1개는 빼고, 두 서비스가 모두 정상인 질문끼리만 셈
+- RAG 응답에는 단계별 시간(질문 분석, 검색, 후보 판단), LLM 호출 수와 토큰, 후보 목록, 근거 행도 있음
 - `results/`는 커밋하지 않음 (응답에 이름이 들어 있음)
-- 새 실행과 재시도는 각각 새 `--out` 경로를 사용. 이전 응답이나 `meta.json`이 있으면 해당 경로에 다시 쓰지 않음.
+- 아래 `--context p2-3`은 각자 kubeconfig의 context 이름으로 바꿈
 
 ## 채점 (로컬)
 
