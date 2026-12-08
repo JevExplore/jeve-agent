@@ -40,7 +40,7 @@
 - 첫 적재: `/rag/ingest` 한 번, `/health`에서 `people: 200`, `llm: gpt-6-sol`
 - 그래프 쪽: d_raw 200명 적재가 끝났는지
 - 팀에 OpenAI 키를 실행 시간대에 많이 쓴다고 알림 (RAG만 3회 약 $38)
-- **실행일 확인:** 50문항 정답은 12-01~12-08 기준으로 같다고 확인함. 실행일이 그 뒤(특히 2027년)면 "최근 N년", "내년" 같은 질문(R14, R16 등)의 답이 바뀔 수 있으니, 그래프 기준일(`Meta.base_date`)과 실행일(한국 시간) 기준으로 정답을 다시 계산해 같은지 먼저 확인함. 두 기준일의 정답이 서로 다르면 공통 정답이 없으니 실행하지 않음. 같지만 지금 파일과 다르면 그 정답 파일을 채점의 `gold`로 씀
+- **실행일 확인 (3단계 직전마다):** 한국 시간 실행일과 그래프 `Meta.base_date`(없으면 검색 에이전트가 쓰는 당일)를 확인함. 둘 다 2026-12-01~12-08 안이면 지금 정답을 씀(이 기간은 50문항 정답이 같다고 확인함). 하나라도 밖이면 두 날짜로 정답을 다시 계산함. 두 정답이 다르면 공통 정답이 없으니 실행하지 않고, 같으면 그 파일을 채점의 `gold`로 씀
 
 **1. 시작 전 기록 (결과표에 같이 씀)**
 
@@ -121,7 +121,11 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/$RUN/compare 
 - 실패한 질문이 나오면 그 서비스, 그 질문만 다시 돌리고, 원래 폴더 뒤에 재시도 폴더를 붙여 다시 변환함. 세 회 모두 통과해야 5단계로
 
 ```bash
-kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare && python3 run.py questions_only.jsonl --targets rag --only R12,R30 --out results/run1_retry && python3 to_predictions.py results/run1 results/run1_retry"
+# 서비스마다 다른 재시도 폴더. 변환할 때 그 회의 재시도 폴더를 모두 붙임 (한 서비스만 실패했으면 그 줄만)
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare
+  python3 run.py questions_only.jsonl --targets rag --only R12,R30 --out results/run1_retry_rag
+  python3 run.py questions_only.jsonl --targets agent --only R21 --out results/run1_retry_agent
+  python3 to_predictions.py results/run1 results/run1_retry_rag results/run1_retry_agent"
 ```
 
 **5. 끝나고**
