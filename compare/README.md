@@ -86,13 +86,27 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "
 # 진행 확인 (질문마다 한 줄, 회가 끝나면 마지막 줄이 서비스별 시간 요약)
 kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "tail -n 2 /tmp/$RUN/compare/results/run*.log; ls /tmp/$RUN/compare/results"
 ```
-- `complete`가 없는데 반복이 멈췄으면 마지막 로그의 오류를 보고, 그 회부터 새 이름(`run2b` 등)으로 같은 폴더에서 다시 돌림
-
-**4. 실패한 질문** (3회가 다 끝난 뒤, 같은 날 바로)
-- 로그에서 상태가 200이 아닌 줄, 또는 채점 변환(`to_predictions.py`)이 알려 준 질문만 다시 돌림. 같은 `RUN` 폴더 안에 둬서 다른 실행의 재시도와 섞이지 않음
+- `complete`가 없는데 반복이 멈췄으면(예: run2 도중 연결 오류) 마지막 로그의 오류를 보고, 멈춘 회를 `_failed`로 옮긴 뒤 그 회부터 끝까지 다시 돌리고 `complete`를 씀. 아래는 run2에서 멈춘 경우
 
 ```bash
-kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/$RUN/compare && python3 run.py questions_only.jsonl --targets rag --only R12,R30 --out results/run1_retry"
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "
+  cd /tmp/$RUN/compare
+  mv results/run2 results/run2_failed; mv results/run2.log results/run2_failed.log
+  for r in 2 3; do python3 run.py questions_only.jsonl --out results/run\$r > results/run\$r.log 2>&1; done
+  echo $RUN > results/complete
+"
+```
+
+**4. pod 안에서 세 회 모두 확인하고, 실패한 질문만 다시** (pod를 지우기 전에)
+- HTTP 200이어도 형식이 깨진 응답, 빠진 질문은 로그만으로는 안 보임. 채점 변환(`to_predictions.py`)을 pod 안에서 먼저 돌려 확인함. 통과하면 예측 파일이 각 회 폴더에 생기고 5단계에서 같이 가져옴
+
+```bash
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/$RUN/compare && for r in 1 2 3; do echo run\$r; python3 to_predictions.py results/run\$r; done"
+```
+- 실패한 질문이 나오면 그 서비스, 그 질문만 다시 돌리고, 원래 폴더 뒤에 재시도 폴더를 붙여 다시 변환함. 세 회 모두 통과해야 5단계로
+
+```bash
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare && python3 run.py questions_only.jsonl --targets rag --only R12,R30 --out results/run1_retry && python3 to_predictions.py results/run1 results/run1_retry"
 ```
 
 **5. 끝나고**
@@ -109,7 +123,7 @@ test ! -e compare/results/$RUN && \
 kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)' -o wide
 ```
 - 로컬에는 `compare/results/$RUN/run1` 등으로 받음. 실행마다 폴더가 달라 리허설이나 같은 날 다른 실행과 섞이지 않음
-- 중간에 하나라도 실패하면 pod는 남아 있음. 원인을 보고 복사부터 다시 함
+- 중간에 하나라도 실패하면 pod는 남아 있음. 복사가 도중에 끊겨 `compare/results/$RUN`이 일부만 생겼으면 그 폴더를 휴지통으로 옮기고 위 명령을 다시 실행함
 
 **잰 것과 남는 것**
 - 회마다 `results/$RUN/runN/`에 `agent_responses.jsonl`, `rag_responses.jsonl` (질문, HTTP 상태, 걸린 초, 응답 원문), `meta.json` (질문 목록, 시작과 끝 시각, 서비스별 중앙값, p95, 평균, 실패 수)
@@ -121,11 +135,12 @@ kubectl --context p2-3 -n p2-3 get pod -l 'app in (jeve-rag,jeve-search-agent)' 
 ## 채점 (로컬)
 
 ```bash
-# 변환이 실패하면(시간 초과, 오류, 형식이 다른 응답, 빠진 질문, 문장이 다른 질문) 멈추고 질문 ID를 알려 줌. && 로 이어 실패하면 채점도 안 돎
-# 그 질문만 다시 돌린 폴더는 뒤에 붙임: python3 compare/to_predictions.py compare/results/$RUN/run1 compare/results/$RUN/run1_retry
-python3 compare/to_predictions.py compare/results/$RUN/run1 && \
-  python3 n_data/after/search_eval/score.py compare/results/$RUN/run1/agent_predictions.jsonl n_data/after/search_eval_50/questions.jsonl && \
-  python3 n_data/after/search_eval/score.py compare/results/$RUN/run1/rag_predictions.jsonl n_data/after/search_eval_50/questions.jsonl
+# 예측 파일은 4단계에서 pod 안에서 만들어 같이 가져옴 (재시도 폴더까지 합친 것). 세 회, 두 서비스 모두 채점
+gold=n_data/after/search_eval_50/questions.jsonl
+for r in 1 2 3; do for t in agent rag; do
+  echo "run$r $t"
+  python3 n_data/after/search_eval/score.py compare/results/$RUN/run$r/${t}_predictions.jsonl $gold || break 2
+done; done
 ```
 
 - 우리 방식이 되묻기나 안내(`status: end`)로 끝난 질문은 빼지 않고 "답 없음"으로 채점
