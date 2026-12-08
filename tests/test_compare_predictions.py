@@ -90,3 +90,39 @@ class ComparePredictionsTest(unittest.TestCase):
         self.convert(self.original, self.retry, second_retry)
         rows = (self.original / "rag_predictions.jsonl").read_text().splitlines()
         self.assertEqual([json.loads(row)["person_ids"] for row in rows], [["V0001"], ["V0002"], ["V0003"]])
+
+    def test_agent_person_table_reads_rows_when_people_empty(self):
+        self.write_meta(self.original, {"agent": self.targets["agent"]})
+        self.write_response(
+            self.original,
+            "agent",
+            200,
+            {
+                "status": "ready",
+                "shape": {"type": "table", "kind": "person"},
+                "people": [],
+                "rows": [{"person_id": "V0056", "person_name": "홍길동"}, {"person_id": "V0060", "person_name": "김철수"}],
+                "total": 2,
+            },
+        )
+        self.convert(self.original)
+        agent = json.loads((self.original / "agent_predictions.jsonl").read_text())
+        self.assertEqual(agent["person_ids"], ["V0056", "V0060"])
+        self.assertEqual(agent["count"], 2)
+
+    def test_agent_person_table_rejects_malformed_rows(self):
+        self.write_meta(self.original, {"agent": self.targets["agent"]})
+        self.write_response(
+            self.original,
+            "agent",
+            200,
+            {
+                "status": "ready",
+                "shape": {"type": "table", "kind": "person"},
+                "people": [],
+                "rows": [{"name": "missing_id"}],
+                "total": 1,
+            },
+        )
+        with self.assertRaises(SystemExit):
+            self.convert(self.original)

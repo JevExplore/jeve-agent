@@ -3,7 +3,7 @@
     python3 to_predictions.py results/1207 [results/1207_retry ...]
     → results/1207/agent_predictions.jsonl, rag_predictions.jsonl
 
-- 우리 방식: status ready면 people의 person_id, end(되묻기, 안내)면 빈 답("답 없음")으로 채점
+- 우리 방식: status ready면 people의 person_id (Text2Cypher 사람 표 응답 shape={type: table, kind: person}에서 people이 비었으면 rows의 person_id), end(되묻기, 안내)면 빈 답("답 없음")으로 채점
 - 현업 방식: people의 person_id와 evidence_rows, uncertain, count
 - 시간 초과, HTTP 오류, 형식이 다른 응답은 빈 답으로 바꾸지 않고 멈춘다 (정답이 빈 목록인 질문이 맞은 것으로 채점되지 않게).
   실패한 질문만 같은 서비스 주소에서 다시 돌린 폴더를 뒤에 붙이면 문항마다 처음 확인한 유효 응답을 사용한다.
@@ -20,19 +20,31 @@ def valid_people(people):
         isinstance(p, dict) and isinstance(p.get("person_id"), str) and p["person_id"].strip() for p in people)
 
 
+def is_person_table(res):
+    shape = res.get("shape")
+    return isinstance(shape, dict) and shape.get("type") == "table" and shape.get("kind") == "person"
+
+
 def valid(name, r):
     """HTTP 200이고 본문이 서비스 응답 꼴인지. run.py 시간 통계도 같은 검사를 쓴다."""
     res = r.get("response")
     if r.get("status") != 200 or not isinstance(res, dict):
         return False
     if name == "agent":
-        return res.get("status") == "end" or (res.get("status") == "ready" and valid_people(res.get("people")))
+        if res.get("status") == "end":
+            return True
+        if res.get("status") != "ready" or not valid_people(res.get("people")):
+            return False
+        return (not is_person_table(res)) or valid_people(res.get("rows"))
     return valid_people(res.get("people")) and valid_people(res.get("uncertain") or [])
 
 
 def agent(r):
     res = r["response"]
-    people = (res.get("people") or []) if res.get("status") == "ready" else []
+    if res.get("status") == "ready":
+        people = res.get("people") or (res.get("rows") or [] if is_person_table(res) else [])
+    else:
+        people = []
     ids = [p["person_id"] for p in people]
     total = res.get("total") if res.get("status") == "ready" else None
     return dict(id=r["id"], person_ids=ids, evidence={}, uncertain_person_ids=[],
