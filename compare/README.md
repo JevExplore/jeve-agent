@@ -40,7 +40,7 @@
 - 첫 적재: `/rag/ingest` 한 번, `/health`에서 `people: 200`, `llm: gpt-6-sol`
 - 그래프 쪽: d_raw 200명 적재가 끝났는지
 - 팀에 OpenAI 키를 실행 시간대에 많이 쓴다고 알림 (RAG만 3회 약 $38)
-- **실행일 확인:** 50문항 정답은 12-01~12-08 기준으로 같다고 확인함. 실행일이 그 뒤(특히 2027년)면 "최근 N년", "내년" 같은 질문(R14, R16 등)의 답이 바뀔 수 있으니, 그래프 기준일(`Meta.base_date`)과 실행일(한국 시간) 기준으로 정답을 다시 계산해 같은지 먼저 확인함
+- **실행일 확인:** 50문항 정답은 12-01~12-08 기준으로 같다고 확인함. 실행일이 그 뒤(특히 2027년)면 "최근 N년", "내년" 같은 질문(R14, R16 등)의 답이 바뀔 수 있으니, 그래프 기준일(`Meta.base_date`)과 실행일(한국 시간) 기준으로 정답을 다시 계산해 같은지 먼저 확인함. 두 기준일의 정답이 서로 다르면 공통 정답이 없으니 실행하지 않음. 같지만 지금 파일과 다르면 그 정답 파일을 채점의 `gold`로 씀
 
 **1. 시작 전 기록 (결과표에 같이 씀)**
 
@@ -138,7 +138,7 @@ BEFORE=$(cat compare/results/$RUN.before) && AFTER=$(state) && test -n "$BEFORE"
   test -f compare/results/$RUN/complete && \
   kubectl --context p2-3 -n p2-3 delete pod rag-eval-cmp && echo "가져옴: compare/results/$RUN"
 ```
-- 첫 줄에서 멈추면 실행 중에 서비스 pod가 재시작했거나 바뀐 것(또는 조회 실패). `echo "$BEFORE"; state`로 비교해 언제 바뀌었는지 보고, 새 `RUN`으로 3단계부터 3회를 다시 돌림 (BEFORE도 그때 다시 남김)
+- 첫 줄에서 멈추면 실행 중에 서비스 pod가 재시작했거나 바뀐 것(또는 조회 실패). `echo "$BEFORE"; state`로 비교해 언제 바뀌었는지 보고, 1단계의 `BEFORE=$(state) ...` 줄을 다시 실행해 지금 pod로 새로 남긴 뒤, 새 `RUN`으로 3단계부터 3회를 다시 돌림
 - 로컬에는 `compare/results/$RUN/run1` 등으로 받음. 실행마다 폴더가 달라 리허설이나 같은 날 다른 실행과 섞이지 않음
 - 중간에 하나라도 실패하면 pod는 남아 있음. 복사가 도중에 끊겨 `compare/results/$RUN`이 일부만 생겼으면 그 폴더를 휴지통으로 옮기고 위 명령을 다시 실행함
 
@@ -153,7 +153,7 @@ BEFORE=$(cat compare/results/$RUN.before) && AFTER=$(state) && test -n "$BEFORE"
 
 ```bash
 # 예측 파일은 4단계에서 pod 안에서 만들어 같이 가져옴 (재시도 폴더까지 합친 것). 세 회, 두 서비스 모두 채점
-gold=n_data/after/search_eval_50/questions.jsonl
+gold=n_data/after/search_eval_50/questions.jsonl   # 0단계에서 정답을 다시 계산했다면 그 파일로 바꿈
 ( for r in 1 2 3; do for t in agent rag; do
   echo "run$r $t"
   python3 n_data/after/search_eval/score.py compare/results/$RUN/run$r/${t}_predictions.jsonl $gold || exit 1
