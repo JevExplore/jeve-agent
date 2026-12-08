@@ -115,18 +115,26 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "
 - HTTP 200이어도 형식이 깨진 응답, 빠진 질문은 로그만으로는 안 보임. 채점 변환(`to_predictions.py`)을 pod 안에서 먼저 돌려 확인함. 통과하면 예측 파일이 각 회 폴더에 생기고 5단계에서 같이 가져옴
 
 ```bash
-kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/$RUN/compare && rc=0; for r in 1 2 3; do echo run\$r; python3 to_predictions.py results/run\$r || rc=1; done; exit \$rc"
+# 세 회가 다 끝났는지(complete가 이번 RUN인지) 먼저 봄. 돌고 있는 중에 보면 진행 중인 질문을 실패로 읽음
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -c "cd /tmp/$RUN/compare && test \"\$(cat results/complete 2>/dev/null)\" = $RUN || { echo '아직 안 끝남. 세 회가 다 끝난 뒤 다시'; exit 1; }; rc=0; for r in 1 2 3; do echo run\$r; python3 to_predictions.py results/run\$r || rc=1; done; exit \$rc"
 ```
 - 로그(`results/runN.log`)에 상태가 `None`인 줄(시간 초과, 연결 오류)이 있으면 그 질문만 재시도하지 않고 **그 회부터 다시 돌림** (3단계 끝의 "어떤 회를 다시 돌려야 할 때", 서버에 남은 요청이 끝난 뒤). 끊긴 요청이 서버에서 계속 돌아 뒤 질문의 시간까지 늘었을 수 있어서. 상태가 200이 아닌 HTTP 오류나 형식 오류만 아래처럼 질문 단위로 재시도
 - 실패한 질문이 나오면 그 서비스, 그 질문만 다시 돌리고, 원래 폴더 뒤에 재시도 폴더를 붙여 다시 변환함. 세 회 모두 통과해야 5단계로
 
 ```bash
-# 서비스마다 다른 재시도 폴더. 변환할 때 그 회의 재시도 폴더를 모두 붙임 (한 서비스만 실패했으면 그 줄만)
+# 한 서비스만 실패한 경우 (RAG의 R12, R30). 변환에는 실제로 만든 재시도 폴더만 붙임
 kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare
-  python3 run.py questions_only.jsonl --targets rag --only R12,R30 --out results/run1_retry_rag
-  python3 run.py questions_only.jsonl --targets agent --only R21 --out results/run1_retry_agent
-  python3 to_predictions.py results/run1 results/run1_retry_rag results/run1_retry_agent"
+  python3 run.py questions_only.jsonl --targets rag --only R12,R30 --out results/run1_retry_rag_01
+  python3 to_predictions.py results/run1 results/run1_retry_rag_01"
+
+# 두 서비스 모두 실패한 경우 (RAG R12, 에이전트 R21)
+kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare
+  python3 run.py questions_only.jsonl --targets rag --only R12 --out results/run1_retry_rag_01
+  python3 run.py questions_only.jsonl --targets agent --only R21 --out results/run1_retry_agent_01
+  python3 to_predictions.py results/run1 results/run1_retry_rag_01 results/run1_retry_agent_01"
 ```
+- 재시도가 또 실패하면 번호를 올린 새 폴더(`_02`)로 다시 돌리고, 변환에는 앞의 재시도 폴더 뒤에 이어 붙임
+
 
 **5. 끝나고**
 
