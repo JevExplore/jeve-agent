@@ -31,6 +31,9 @@ spec:
             - |
               aws s3 sync "s3://${S3_BUCKET}/n_data/n_raw" /data/n_raw --delete --only-show-errors
               ls -A /data/n_raw | grep -q . || { echo "s3 n_data/n_raw 비어 있음"; exit 1; }
+          env:
+            # 클러스터 non-root 정책에서 aws-cli가 /root/.aws 생성을 시도하다 실패하지 않도록 /tmp 지정
+            - { name: HOME, value: "/tmp" }
           envFrom:
             - configMapRef: { name: s3-config }
           volumeMounts:

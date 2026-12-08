@@ -154,8 +154,8 @@ jobs:
             exit 0
           fi
           if [[ ! -s "$RUNNER_TEMP/rag-deployment-before" ]]; then
-            # 첫 배포라 되돌릴 리비전이 없음. 실패한 Deployment를 남기지 않음
-            kubectl -n "${K8S_NAMESPACE}" delete deployment "${DEPLOYMENT_NAME}" --ignore-not-found
+            # 첫 배포라 되돌릴 리비전이 없고 gha-p2-3에 Deployment delete 권한이 없으므로 replicas=0으로 축소해 쿼터를 회수함
+            kubectl -n "${K8S_NAMESPACE}" scale "deployment/${DEPLOYMENT_NAME}" --replicas=0
             exit 0
           fi
           kubectl -n "${K8S_NAMESPACE}" rollout undo "deployment/${DEPLOYMENT_NAME}" \
