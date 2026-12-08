@@ -75,6 +75,24 @@ class IngestTest(unittest.TestCase):
                 self.assertEqual(store.counts()["chunks"], len(chunks))
 
 
+    def test_sqlite_rejects_an_existing_store_with_another_embedding_dimension(self):
+        self.write_profile("V0001")
+        chunks, fingerprint = ingest.prepare_profile(self.raw / "V0001.json")
+        database = self.raw / "previous.sqlite"
+        store = Store(database)
+        try:
+            store.replace_person("V0001", "source.json", fingerprint, chunks, np.ones((len(chunks), EMBED_DIM)), "model")
+        finally:
+            store.db.close()
+        with patch("app.store.EMBED_DIM", EMBED_DIM + 1):
+            with self.assertRaisesRegex(ValueError, "새 SQLite"):
+                Store(database)
+        reopened = Store(database)
+        self.addCleanup(reopened.db.close)
+        self.assertEqual(reopened.content_hash("V0001"), fingerprint)
+        self.assertEqual(reopened.counts()["chunks"], len(chunks))
+
+
 class EmbeddingResponseTest(unittest.TestCase):
     def test_api_batch_is_reordered_by_response_index(self):
         response = SimpleNamespace(

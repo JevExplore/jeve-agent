@@ -73,6 +73,26 @@ class SearchAnchorTest(unittest.TestCase):
             with self.subTest(question=question):
                 self.assertEqual(self.searcher.resolve_person("테스트 인물", team, question), (None, True))
 
+    @patch("app.search.structured")
+    def test_explicit_team_and_company_hire_year_conflict_stops_search(self, structured):
+        structured.return_value = {
+            "answer_type": "people",
+            "anchor": {"kind": "person", "name": "테스트 인물", "team": "서비스팀"},
+            "search_queries": [],
+        }
+        for question in (
+            "2009년 입사한 서비스팀 테스트 인물님과 같이 일한 사람",
+            "서비스팀 테스트 인물님(2009년 입사)과 같이 일한 사람",
+        ):
+            with self.subTest(question=question), patch.object(self.searcher, "retrieve") as retrieve:
+                result = self.searcher.search(question)
+                self.assertEqual(result["narrow"], "unresolved_anchor")
+                retrieve.assert_not_called()
+        self.assertEqual(
+            self.searcher.resolve_person("테스트 인물", "플랫폼팀", "09년 입사한 플랫폼팀 테스트 인물님과 같이 일한 사람"),
+            ("V0002", False),
+        )
+
     def test_incomplete_competing_profile_cannot_be_ruled_out(self):
         self.first["ax_start_year"] = ""
         self.store.load.return_value = person_chunks(self.first) + person_chunks(self.second)

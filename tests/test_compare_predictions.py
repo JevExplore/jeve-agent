@@ -67,3 +67,26 @@ class ComparePredictionsTest(unittest.TestCase):
         self.assertTrue((self.original / "agent_predictions.jsonl").is_file())
         rag = json.loads((self.original / "rag_predictions.jsonl").read_text())
         self.assertEqual(rag["person_ids"], ["V0001"])
+
+    def test_retry_keeps_first_valid_response_per_question(self):
+        questions = {"R01": "첫 질문", "R02": "두 번째 질문", "R03": "세 번째 질문"}
+        second_retry = self.retry.parent / "retry-2"
+        second_retry.mkdir()
+        targets = {"rag": self.targets["rag"]}
+        for folder in (self.original, self.retry, second_retry):
+            meta = {"questions_by_id": questions, "targets": targets}
+            (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+        def write(folder, rows):
+            with (folder / "rag_responses.jsonl").open("w", encoding="utf-8") as stream:
+                for qid, status, pid in rows:
+                    record = {"id": qid, "question": questions[qid], "status": status,
+                              "response": {"people": [{"person_id": pid}]} if pid else {}}
+                    stream.write(json.dumps(record) + "\n")
+
+        write(self.original, [("R01", 200, "V0001"), ("R02", 503, None), ("R03", 503, None)])
+        write(self.retry, [("R01", 200, "V0099"), ("R02", 200, "V0002"), ("R03", 503, None)])
+        write(second_retry, [("R02", 503, None), ("R03", 200, "V0003")])
+        self.convert(self.original, self.retry, second_retry)
+        rows = (self.original / "rag_predictions.jsonl").read_text().splitlines()
+        self.assertEqual([json.loads(row)["person_ids"] for row in rows], [["V0001"], ["V0002"], ["V0003"]])

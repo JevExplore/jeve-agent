@@ -6,7 +6,7 @@
 - 우리 방식: status ready면 people의 person_id, end(되묻기, 안내)면 빈 답("답 없음")으로 채점
 - 현업 방식: people의 person_id와 evidence_rows, uncertain, count
 - 시간 초과, HTTP 오류, 형식이 다른 응답은 빈 답으로 바꾸지 않고 멈춘다 (정답이 빈 목록인 질문이 맞은 것으로 채점되지 않게).
-  실패한 질문만 같은 서비스 주소에서 다시 돌린 폴더를 뒤에 붙이면 같은 ID는 뒤 폴더 응답으로 바꾼다.
+  실패한 질문만 같은 서비스 주소에서 다시 돌린 폴더를 뒤에 붙이면 문항마다 처음 확인한 유효 응답을 사용한다.
 - 첫 폴더 meta.json의 질문 목록(ID와 문장)이 기준이다. 응답이 없는 질문, 문장이 다른 질문(다른 질문 파일로 돌린 응답)이 있어도 멈춘다
   모든 대상의 응답이 유효한 경우에만 예측 파일을 갱신한다.
 """
@@ -79,10 +79,11 @@ def main():
                 sys.exit(f"{f}: {name} 재시도 주소가 기준 실행과 다릅니다.")
             with src.open(encoding="utf-8") as response_file:
                 for line in response_file:
-                    r = json.loads(line)
-                    responses[r["id"]] = r
-        bad = [i for i, question in expected.items()
-               if i not in responses or responses[i].get("question") != question or not valid(name, responses[i])]
+                    record = json.loads(line)
+                    question_id = record.get("id")
+                    if question_id in expected and record.get("question") == expected[question_id] and valid(name, record):
+                        responses.setdefault(question_id, record)
+        bad = [question_id for question_id in expected if question_id not in responses]
         if bad:
             failed[name] = bad
             continue

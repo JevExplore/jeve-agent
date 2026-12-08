@@ -47,6 +47,19 @@ class SearchGroundingTest(unittest.TestCase):
         self.assertNotIn("V0001-002", prompt)
 
     @patch("app.search.structured")
+    def test_unverified_project_citations_only_defer_cited_positive_results(self, structured):
+        for cited, count in ((["V0001-999"], 0), ([], 1)):
+            structured.side_effect = [
+                route("people"), {"fit": "yes", "reason": "근거 판단", "evidence_rows": cited},
+            ]
+            with self.subTest(cited=cited), patch.object(
+                self.searcher, "retrieve", return_value=([self.project], {self.project: 1}, [[self.project]])
+            ):
+                result = self.searcher.search("질문", use_rerank=False)
+                self.assertEqual(result["count"], count)
+                self.assertEqual([item["person_id"] for item in result["uncertain"]], ["V0001"] if cited else [])
+
+    @patch("app.search.structured")
     def test_list_answer_removes_rows_and_people_outside_visible_context(self, structured):
         structured.side_effect = [
             route("entities"),

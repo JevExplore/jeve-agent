@@ -67,6 +67,14 @@ class Store:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.db.executescript(SCHEMA)
+        expected_bytes = EMBED_DIM * np.dtype(np.float32).itemsize
+        incompatible = self.db.execute(
+            "SELECT 1 FROM chunk WHERE embedding IS NULL OR length(embedding) != ? LIMIT 1",
+            (expected_bytes,),
+        ).fetchone()
+        if incompatible:
+            self.db.close()
+            raise ValueError("기존 SQLite 임베딩 차원이 설정과 다릅니다. 새 SQLite 파일에 전체 적재하세요.")
         self.matrix = None
 
     def content_hash(self, person_id):

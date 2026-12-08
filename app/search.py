@@ -109,12 +109,16 @@ class Searcher:
         # 질문에 명시된 팀만 현재 소속 팀과 대조한다. 이력의 과거 팀과 자유기술은 사용하지 않는다.
         team_key = "".join(team.split())
         has_team = bool(team_key and team_key in "".join(question.split()))
-        # 바로 뒤에 이름이 오는 "09년에 입사한 이름" 형태만 기준 인물의 회사 입사 단서로 쓴다.
-        hire_years = set(re.findall(
-            rf"(?<!\d)([0-9]{{4}}|[0-9]{{2}})\s*년\s*(?:에\s*)?"
-            rf"(?:회사에\s*)?입사(?:한|하신|했던)\s+{re.escape(name)}(?=$|[\s,.?]|님|씨|와|과|이랑)",
-            question,
-        ))
+        year = r"(?<![0-9])([0-9]{4}|[0-9]{2})\s*년"
+        person = rf"{re.escape(name)}(?:\s*(?:님|씨))?"
+        team_pattern = r"\s*".join(re.escape(char) for char in team_key)
+        team_prefix = rf"(?:{team_pattern}\s+)?" if has_team else ""
+        before = (
+            rf"{year}\s*(?:에\s*)?(?:회사에\s*)?입사(?:한|하신|했던)?\s+"
+            rf"{team_prefix}{person}(?=$|[\s,.?()]|와|과|이랑|의|은|는)"
+        )
+        after = rf"(?<![가-힣]){person}\s*\(\s*{year}\s*(?:회사\s*)?입사\s*\)"
+        hire_years = set(re.findall(before, question)) | set(re.findall(after, question))
         if not has_team and not hire_years:
             return None, True
 
@@ -225,7 +229,11 @@ class Searcher:
                 body = "\n\n".join(chunk["text"] for chunk in shown)
                 verdict = structured("judge", prompts.JUDGE_SCHEMA, prompts.JUDGE_SYSTEM + rule,
                                      head + f"\n판단할 사람({pid})의 프로필 일부:\n{body}", usage)
-                verdict["evidence_rows"] = grounded_rows(verdict["evidence_rows"], shown)
+                cited_rows = verdict["evidence_rows"]
+                verdict["evidence_rows"] = grounded_rows(cited_rows, shown)
+                if verdict["fit"] == "yes" and cited_rows and not verdict["evidence_rows"]:
+                    verdict["fit"] = "uncertain"
+                    verdict["reason"] = "제공된 프로젝트 이력에서 인용 근거를 확인할 수 없습니다."
                 return dict(person_id=pid, score=round(float(score), 5), **verdict)
 
             with ThreadPoolExecutor(WORKERS) as pool:
