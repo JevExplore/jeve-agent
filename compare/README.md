@@ -40,6 +40,7 @@
 - 첫 적재: `/rag/ingest` 한 번, `/health`에서 `people: 200`, `llm: gpt-6-sol`
 - 그래프 쪽: d_raw 200명 적재가 끝났는지
 - 팀에 OpenAI 키를 실행 시간대에 많이 쓴다고 알림 (RAG만 3회 약 $38)
+- **실행일 확인:** 50문항 정답은 12-01~12-08 기준으로 같다고 확인함. 실행일이 그 뒤(특히 2027년)면 "최근 N년", "내년" 같은 질문(R14, R16 등)의 답이 바뀔 수 있으니, 그래프 기준일(`Meta.base_date`)과 실행일(한국 시간) 기준으로 정답을 다시 계산해 같은지 먼저 확인함
 
 **1. 시작 전 기록 (결과표에 같이 씀)**
 
@@ -74,9 +75,10 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- python3 -c "import urllib.re
 - `run.py`가 오류로 끝나면 반복도 바로 멈춤 (`sh -e`). 3회가 다 끝나야 `results/complete`에 `RUN`이 적힘
 
 ```bash
-# jeve-agent 레포 맨 위에서, 실행할 커밋이 체크아웃된 상태로. RUN 값은 적어 둠 (터미널을 새로 열면 다시 설정)
+# jeve-agent 레포 맨 위에서, 실행할 커밋이 체크아웃된 상태로. RUN 값은 적어 둠 (터미널을 새로 열면 RUN을 다시 설정하고 1단계의 state 함수 정의도 다시 실행)
 RUN=$(date +%m%d_%H%M); echo $RUN
-
+# 1단계의 BEFORE를 파일로도 남김 (터미널을 새로 열어도 5단계에서 씀)
+mkdir -p compare/results && test -n "$BEFORE" && echo "$BEFORE" > compare/results/$RUN.before && \
 git archive HEAD compare | kubectl --context p2-3 -n p2-3 exec -i rag-eval-cmp -- sh -ec "mkdir /tmp/$RUN && tar -xf - -C /tmp/$RUN" && \
 kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "
   cd /tmp/$RUN/compare && mkdir results
@@ -127,7 +129,7 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare
 ```bash
 # 아래가 모두 맞을 때만 가져오고 pod를 지움
 # 두 서비스 pod가 1단계와 같음(UID, 재시작 수) / 로컬에 같은 이름 폴더 없음 / complete가 이번 RUN / 예측 파일 6개 있음 / 복사 성공
-AFTER=$(state) && test -n "$BEFORE" && test "$AFTER" = "$BEFORE" && \
+BEFORE=$(cat compare/results/$RUN.before) && AFTER=$(state) && test -n "$BEFORE" && test "$AFTER" = "$BEFORE" && \
   test ! -e compare/results/$RUN && \
   test "$(kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- cat /tmp/$RUN/compare/results/complete)" = "$RUN" && \
   kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare/results && for r in 1 2 3; do test -f run\$r/agent_predictions.jsonl; test -f run\$r/rag_predictions.jsonl; done" && \
