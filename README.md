@@ -36,12 +36,12 @@
 | 날짜 | LLM 프롬프트 끝에 요청마다 오늘 날짜(한국 시간)를 붙임. LLM은 오늘을 몰라 '지금', '최근', '내년'을 잘못 읽기 때문. 평가에서 고정하려면 `RAG_TODAY=YYYYMMDD` |
 | reranker | 쓰지 않음(GPU 없음). 코드는 남아 있지만 이미지에 의존성을 넣지 않아 꺼진 상태 |
 
-`/rag/*`는 `X-Internal-Token` 헤더가 `app-secrets`의 `INTERNAL_API_TOKEN`과 같아야 함(틀리면 401). 토큰이 비어 있으면 서비스가 시작하지 않음. `/health`는 검사 안 함
+`/rag/*`는 `X-Internal-Token` 헤더가 `app-secrets`의 `INTERNAL_API_TOKEN`과 같아야 함(틀리면 401). 토큰이 비어 있으면 서비스가 시작하지 않음. 기본 `/health`는 인증 없이 확인하고, 모델을 예열하는 `/health?warm=true`는 같은 내부 인증을 사용함
 
 | API | 내용 |
 |---|---|
 | `GET /health` | 상태, 모델, 적재된 사람 수와 덩어리 수 |
-| `POST /rag/ingest` | 본문이 없거나 `{}`면 전부 적재, `{"only": ["V0201"]}`면 그 사람만. 내용이 같은 사람은 건너뜀 |
+| `POST /rag/ingest` | 본문이 없거나 `{}`면 전부 적재, `{"only": ["V0201"]}`면 그 사람만. 원천·청크·임베딩 설정·적재 기준일이 같은 사람은 건너뜀 |
 | `POST /rag/search` | `{"question": "..."}`. 답(`people`, `count`, `answer_text`), 후보별 판단과 근거 행, 단계별 시간(`timings`), 토큰(`usage`) |
 
 첫 배포 직후에는 `rag` 스키마가 비어 있어 `/health`가 `people: 0`으로 뜸. 적재는 한 번 직접 부름(200명 약 1분)

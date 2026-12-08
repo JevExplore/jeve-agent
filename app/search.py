@@ -6,6 +6,7 @@
 """
 import re
 import time
+from datetime import date
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -16,7 +17,17 @@ from .config import CONTEXT_CHARS, LLM_MODEL, QUERY_QUOTA, RERANK, RERANK_POOL, 
 from .openai_client import embed, structured
 from .textindex import BM25, tokenize
 
-ROW_LINE = re.compile(r"^\| (V\d{4}-\d{3}) \| ([^|]*) \| ([^|]*) \|", re.M)
+ROW_LINE = re.compile(r"^\| (V[0-9]{4,}-[0-9]{3,}) \| ([^|]*) \| ([^|]*) \|", re.M)
+CURRENT_TEAM_LINE = re.compile(r"^- ([^|\n]*) \| [^|\n]* ~ 현재 \|", re.M)
+
+
+def grounded_rows(row_ids, chunks):
+    available = {
+        row_id
+        for chunk in chunks for row_id in chunk["row_ids"]
+        if row_id.startswith(chunk["person_id"] + "-")
+    }
+    return list(dict.fromkeys(row_id for row_id in row_ids if row_id in available))
 
 
 class Searcher:
@@ -66,29 +77,76 @@ class Searcher:
         order = sorted(score, key=lambda p: -score[p])[:n]
         return [(p, round(score[p], 5), hits[p]) for p in order]
 
-    def context(self, person_id, hit_indices, limit=CONTEXT_CHARS):
-        """후보 한 명에게 보여 줄 글: 프로필 요약 + 검색에 걸린 덩어리 (순서대로, 길이 상한)."""
-        summary = next(i for i in self.by_person[person_id] if self.chunks[i]["section"] == "프로필 요약")
-        picked = [summary] + sorted(set(hit_indices) - {summary})
-        out, size = [], 0
-        for i in picked:
-            text = self.chunks[i]["text"]
-            if size + len(text) > limit and out:
+    def context_chunks(self, indices, limit, keep_first=False):
+        """길이 상한 안에서 모델에 실제로 보여 줄 덩어리."""
+        selected, size = [], 0
+        for i in indices:
+            chunk = self.chunks[i]
+            length = len(chunk["text"])
+            if size + length > limit and (selected or not keep_first):
                 break
-            out.append(text)
-            size += len(text)
-        return "\n\n".join(out)
+            selected.append(chunk)
+            size += length
+        return selected
 
-    def find_person(self, name, team):
-        """기준 인물 찾기: 프로필 요약의 이름이 같은 사람. 동명이인이면 팀이 맞는 사람."""
+    def resolve_person(self, name, team, question):
+        """(기준 인물 ID, 동명이인 판별 불가). 단일 이름이거나 단서가 한 명만 가리킬 때 확정한다."""
         if not name:
-            return None
-        found = [p for p, idx in self.by_person.items()
-                 if any(self.chunks[i]["section"] == "프로필 요약" and f"이름: {name}\n" in self.chunks[i]["text"] for i in idx)]
-        if len(found) > 1 and team:
-            with_team = [p for p in found if any(team in self.chunks[i]["text"] for i in self.by_person[p])]
-            found = with_team or found
-        return found[0] if found else None
+            return None, False
+
+        candidates = {}
+        for pid, indices in self.by_person.items():
+            summary = next((self.chunks[i]["text"] for i in indices if self.chunks[i]["section"] == "프로필 요약"), "")
+            _, _, details = summary.partition("\n")
+            name_line, _, details = details.partition("\n")
+            if name_line == f"이름: {name}":
+                _, _, remaining = details.partition("\n")
+                hire_line, _, _ = remaining.partition("\n")
+                candidates[pid] = indices, hire_line
+        if len(candidates) <= 1:
+            return next(iter(candidates), None), False
+
+        # 질문에 명시된 팀만 현재 소속 팀과 대조한다. 이력의 과거 팀과 자유기술은 사용하지 않는다.
+        team_key = "".join(team.split())
+        has_team = bool(team_key and team_key in "".join(question.split()))
+        year = r"(?<![0-9])([0-9]{4}|[0-9]{2})\s*년"
+        person = rf"{re.escape(name)}(?:\s*(?:님|씨))?"
+        team_pattern = r"\s*".join(re.escape(char) for char in team_key)
+        team_prefix = rf"(?:{team_pattern}\s+)?" if has_team else ""
+        before = (
+            rf"{year}\s*(?:에\s*)?(?:회사에\s*)?입사(?:한|하신|했던)?\s+"
+            rf"{team_prefix}{person}(?=$|[\s,.?()]|와|과|이랑|의|은|는)"
+        )
+        after = rf"(?<![가-힣]){person}\s*\(\s*{year}\s*(?:회사\s*)?입사\s*\)"
+        hire_years = set(re.findall(before, question)) | set(re.findall(after, question))
+        if not has_team and not hire_years:
+            return None, True
+
+        possible = []
+        for pid, (indices, hire_line) in candidates.items():
+            teams = {
+                "".join(value.split())
+                for i in indices if self.chunks[i]["section"] == "경력"
+                for value in CURRENT_TEAM_LINE.findall(self.chunks[i]["text"]) if value.strip()
+            } if has_team else set()
+            team_value = next(iter(teams)) if len(teams) == 1 else ""
+            hire_value = hire_line.partition(", 회사 입사: ")[2].strip()
+            hire_year = hire_value if re.fullmatch(r"[1-9][0-9]{3}", hire_value) else ""
+            if re.fullmatch(r"[0-9]{8}", hire_value):
+                try:
+                    hire_year = str(date.fromisoformat(hire_value).year).zfill(4)
+                except ValueError:
+                    pass
+            if has_team and team_value and team_value != team_key:
+                continue
+            if hire_years and hire_year and not all(hire_year.endswith(year) for year in hire_years):
+                continue
+            confirmed = (not has_team or bool(team_value)) and (not hire_years or bool(hire_year))
+            possible.append((pid, confirmed))
+
+        if len(possible) == 1 and possible[0][1]:
+            return possible[0][0], False
+        return None, True
 
     def person_history(self, person_id):
         """기준 인물의 이력(경력의 소속 팀과 기간, 프로젝트 수행이력) 글과, 다시 검색할 프로젝트명, 고객사."""
@@ -131,23 +189,30 @@ class Searcher:
         answer_type, anchor = route["answer_type"], route["anchor"]
         queries = [question] + [q for q in route["search_queries"] if q and q != question][:3]
 
-        anchor_id, anchor_text, relation = None, "", False
+        anchor_id, anchor_text, relation, ambiguous = None, "", False, False
         if anchor["kind"] == "person":
-            anchor_id = self.find_person(anchor["name"].strip(), anchor["team"].strip())
+            anchor_id, ambiguous = self.resolve_person(anchor["name"].strip(), anchor["team"].strip(), question)
             if anchor_id:
                 anchor_text, names = self.person_history(anchor_id)
                 if expand and answer_type in ("people", "count"):
                     queries += names[:20]   # 확장판: 기준 인물의 프로젝트명, 고객사로 다시 검색
                     relation = True
 
+        result = dict(question=question, today=day, model=LLM_MODEL, answer_type=answer_type, anchor=anchor, anchor_person_id=anchor_id,
+                      queries=queries, expand=expand, rerank=use_rerank,
+                      answer_text="", people=[], uncertain=[], items=[], count=None)
+        if ambiguous:
+            timings["total"] = time.perf_counter() - started
+            result.update(narrow="unresolved_anchor", answer_text="동명이인을 구분할 수 없습니다. 현재 소속 팀이나 입사 연도를 알려 주세요.",
+                          timings={k: round(v, 3) for k, v in timings.items()}, usage=usage)
+            return result
+
         t = time.perf_counter()
         top, rrf, per_query = self.retrieve(queries, k=max(TOP_CHUNKS, RERANK_POOL) if use_rerank else TOP_CHUNKS)
         timings["retrieve"] = time.perf_counter() - t
         top, chunk_score, combine, mode = self.narrow(question, queries, top, rrf, per_query, relation, use_rerank, timings)
 
-        result = dict(question=question, today=day, model=LLM_MODEL, answer_type=answer_type, anchor=anchor, anchor_person_id=anchor_id,
-                      queries=queries, expand=expand, rerank=use_rerank, narrow=mode,
-                      answer_text="", people=[], uncertain=[], items=[], count=None)
+        result["narrow"] = mode
         t = time.perf_counter()
         if answer_type in ("people", "count"):
             candidates = self.people_from(top, chunk_score, top_people, exclude={anchor_id} if anchor_id else (),
@@ -158,10 +223,17 @@ class Searcher:
 
             def judge(candidate):
                 pid, score, hits = candidate
+                summary = next(i for i in self.by_person[pid] if self.chunks[i]["section"] == "프로필 요약")
+                indices = [summary] + sorted(set(hits) - {summary})
+                shown = self.context_chunks(indices, CONTEXT_CHARS, keep_first=True)
+                body = "\n\n".join(chunk["text"] for chunk in shown)
                 verdict = structured("judge", prompts.JUDGE_SCHEMA, prompts.JUDGE_SYSTEM + rule,
-                                     head + f"\n판단할 사람({pid})의 프로필 일부:\n{self.context(pid, hits)}", usage)
-                # 근거는 판단받는 사람의 행만 (기준 인물의 행이 섞여 들어오면 채점이 틀어진다)
-                verdict["evidence_rows"] = [r for r in verdict["evidence_rows"] if r.startswith(pid + "-")]
+                                     head + f"\n판단할 사람({pid})의 프로필 일부:\n{body}", usage)
+                cited_rows = verdict["evidence_rows"]
+                verdict["evidence_rows"] = grounded_rows(cited_rows, shown)
+                if verdict["fit"] == "yes" and cited_rows and not verdict["evidence_rows"]:
+                    verdict["fit"] = "uncertain"
+                    verdict["reason"] = "제공된 프로젝트 이력에서 인용 근거를 확인할 수 없습니다."
                 return dict(person_id=pid, score=round(float(score), 5), **verdict)
 
             with ThreadPoolExecutor(WORKERS) as pool:
@@ -173,20 +245,17 @@ class Searcher:
             result["candidate_ids"] = [c[0] for c in candidates]   # 검색 탓과 판단 탓을 나눠 세려고
             result["answer_text"] = f"{len(result['people'])}명" + (f" (판단 보류 {len(result['uncertain'])}명)" if result["uncertain"] else "")
         else:
-            if anchor_id:   # 특정 인물에 대한 질문이면 그 사람의 덩어리 전부
-                texts = [self.chunks[i]["text"] for i in self.by_person[anchor_id]]
-            else:
-                texts = [self.chunks[i]["text"] for i in top[:20]]
-            body, size = [], 0
-            for text in texts:
-                if size + len(text) > 30000:
-                    break
-                body.append(text)
-                size += len(text)
+            indices = self.by_person[anchor_id] if anchor_id else top[:20]
+            shown = self.context_chunks(indices, 30000)
+            body = "\n\n".join(chunk["text"] for chunk in shown)
             answer = structured("answer", prompts.ANSWER_SCHEMA, prompts.ANSWER_SYSTEM + rule,
-                                f"질문: {question}\n\n프로필 일부:\n" + "\n\n".join(body), usage)
+                                f"질문: {question}\n\n프로필 일부:\n{body}", usage)
+            shown_people = {chunk["person_id"] for chunk in shown}
+            person_ids = dict.fromkeys(pid for pid in answer["person_ids"] if pid in shown_people)
+            for item in answer["items"]:
+                item["evidence_rows"] = grounded_rows(item["evidence_rows"], shown)
             result.update(answer_text=answer["answer_text"], items=answer["items"],
-                          people=[dict(person_id=p) for p in answer["person_ids"]])
+                          people=[dict(person_id=pid) for pid in person_ids])
         timings["judge_or_answer"] = time.perf_counter() - t
         timings["total"] = time.perf_counter() - started
         result["timings"] = {k: round(v, 3) for k, v in timings.items()}

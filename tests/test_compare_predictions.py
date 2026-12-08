@@ -1,0 +1,92 @@
+import json
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from compare import to_predictions
+
+
+class ComparePredictionsTest(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.original = Path(temp.name) / "original"
+        self.retry = Path(temp.name) / "retry"
+        self.original.mkdir()
+        self.retry.mkdir()
+        self.targets = {
+            "agent": "http://agent.example.invalid/search/questions",
+            "rag": "http://rag.example.invalid/rag/search",
+        }
+        self.write_meta(self.original, self.targets)
+
+    def write_meta(self, folder, targets):
+        (folder / "meta.json").write_text(json.dumps({"questions_by_id": {"R01": "테스트"}, "targets": targets}))
+
+    def write_response(self, folder, target, status, response):
+        record = {"id": "R01", "question": "테스트", "status": status, "response": response}
+        (folder / f"{target}_responses.jsonl").write_text(json.dumps(record) + "\n")
+
+    def convert(self, *folders):
+        args = ["to_predictions.py", *map(str, folders)]
+        with patch.object(sys, "argv", args), redirect_stdout(StringIO()):
+            to_predictions.main()
+
+    def test_failed_target_leaves_existing_predictions_intact(self):
+        old = self.original / "agent_predictions.jsonl"
+        old.write_text("previous agent predictions")
+        self.write_response(self.original, "agent", 200, {"status": "end"})
+        self.write_response(self.original, "rag", 503, {})
+
+        with self.assertRaises(SystemExit):
+            self.convert(self.original)
+        self.assertEqual(old.read_text(), "previous agent predictions")
+        self.assertFalse((self.original / "rag_predictions.jsonl").exists())
+
+    def test_different_retry_endpoint_cannot_replace_a_prediction(self):
+        self.write_response(self.original, "agent", 200, {"status": "end"})
+        self.write_response(self.original, "rag", 503, {})
+        self.write_meta(self.retry, {"rag": "http://other.example.invalid/rag/search"})
+        self.write_response(self.retry, "rag", 200, {"people": []})
+
+        with self.assertRaisesRegex(SystemExit, "주소"):
+            self.convert(self.original, self.retry)
+        self.assertFalse((self.original / "agent_predictions.jsonl").exists())
+
+    def test_retry_from_same_target_converts_both_predictions(self):
+        self.write_response(self.original, "agent", 200, {"status": "end"})
+        self.write_response(self.original, "rag", 503, {})
+        self.write_meta(self.retry, {"rag": self.targets["rag"]})
+        self.write_response(self.retry, "rag", 200, {"people": [{"person_id": "V0001"}]})
+
+        self.convert(self.original, self.retry)
+        self.assertTrue((self.original / "agent_predictions.jsonl").is_file())
+        rag = json.loads((self.original / "rag_predictions.jsonl").read_text())
+        self.assertEqual(rag["person_ids"], ["V0001"])
+
+    def test_retry_keeps_first_valid_response_per_question(self):
+        questions = {"R01": "첫 질문", "R02": "두 번째 질문", "R03": "세 번째 질문"}
+        second_retry = self.retry.parent / "retry-2"
+        second_retry.mkdir()
+        targets = {"rag": self.targets["rag"]}
+        for folder in (self.original, self.retry, second_retry):
+            meta = {"questions_by_id": questions, "targets": targets}
+            (folder / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+
+        def write(folder, rows):
+            with (folder / "rag_responses.jsonl").open("w", encoding="utf-8") as stream:
+                for qid, status, pid in rows:
+                    record = {"id": qid, "question": questions[qid], "status": status,
+                              "response": {"people": [{"person_id": pid}]} if pid else {}}
+                    stream.write(json.dumps(record) + "\n")
+
+        write(self.original, [("R01", 200, "V0001"), ("R02", 503, None), ("R03", 503, None)])
+        write(self.retry, [("R01", 200, "V0099"), ("R02", 200, "V0002"), ("R03", 503, None)])
+        write(second_retry, [("R02", 503, None), ("R03", 200, "V0003")])
+        self.convert(self.original, self.retry, second_retry)
+        rows = (self.original / "rag_predictions.jsonl").read_text().splitlines()
+        self.assertEqual([json.loads(row)["person_ids"] for row in rows], [["V0001"], ["V0002"], ["V0003"]])

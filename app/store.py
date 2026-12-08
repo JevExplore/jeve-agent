@@ -48,6 +48,13 @@ CREATE INDEX IF NOT EXISTS chunk_person_idx ON rag.chunk (person_id);
 CHUNK_COLUMNS = "chunk_id, person_id, section, part, header, text, row_ids, period_from, period_to"
 
 
+def validated_vectors(chunks, vectors):
+    matrix = np.asarray(vectors, dtype=np.float32)
+    if matrix.shape != (len(chunks), EMBED_DIM) or not np.isfinite(matrix).all():
+        raise ValueError("청크마다 유효한 임베딩 벡터가 하나씩 필요합니다.")
+    return matrix
+
+
 def open_store():
     """RAG_STORE_BACKEND=pgvector면 PostgreSQL, 아니면 SQLite(RAG_STORE 경로)."""
     if os.getenv("RAG_STORE_BACKEND", "sqlite") == "pgvector":
@@ -60,6 +67,14 @@ class Store:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path), check_same_thread=False)
         self.db.executescript(SCHEMA)
+        expected_bytes = EMBED_DIM * np.dtype(np.float32).itemsize
+        incompatible = self.db.execute(
+            "SELECT 1 FROM chunk WHERE embedding IS NULL OR length(embedding) != ? LIMIT 1",
+            (expected_bytes,),
+        ).fetchone()
+        if incompatible:
+            self.db.close()
+            raise ValueError("기존 SQLite 임베딩 차원이 설정과 다릅니다. 새 SQLite 파일에 전체 적재하세요.")
         self.matrix = None
 
     def content_hash(self, person_id):
@@ -68,6 +83,7 @@ class Store:
 
     def replace_person(self, person_id, source, content_hash, chunks, vectors, embed_model):
         """그 사람의 덩어리를 모두 지우고 새로 넣는다 (사람 단위로 통째로)."""
+        vectors = validated_vectors(chunks, vectors)
         with self.db:
             self.db.execute("DELETE FROM chunk WHERE person_id = ?", (person_id,))
             self.db.executemany(
@@ -146,6 +162,7 @@ class PgStore:
 
     def replace_person(self, person_id, source, content_hash, chunks, vectors, embed_model):
         """사람 단위로 통째로 바꾼다 (한 트랜잭션)."""
+        vectors = validated_vectors(chunks, vectors)
         with self.lock:
             db = self.connect()
             with db.transaction(), db.cursor() as cur:
