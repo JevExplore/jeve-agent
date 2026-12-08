@@ -41,7 +41,9 @@ OPENER = urllib.request.build_opener(NoRedirects())
 
 def call(url, body, timeout):
     data = json.dumps(body, ensure_ascii=False).encode()
-    req = urllib.request.Request(url, data=data, method="POST", headers={"Content-Type": "application/json"})
+    # X-Eval-Timings: 검색 에이전트가 단계별 시간(timings)을 응답에 붙임 (jeve-graphdb). RAG는 원래 timings를 줘서 헤더를 안 봄
+    req = urllib.request.Request(url, data=data, method="POST",
+                                 headers={"Content-Type": "application/json", "X-Eval-Timings": "1"})
     req.add_unredirected_header("X-Internal-Token", TOKEN)
     started = time.perf_counter()
     try:
