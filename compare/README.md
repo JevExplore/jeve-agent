@@ -134,6 +134,7 @@ kubectl --context p2-3 -n p2-3 exec rag-eval-cmp -- sh -ec "cd /tmp/$RUN/compare
   python3 to_predictions.py results/run1 results/run1_retry_rag_01 results/run1_retry_agent_01"
 ```
 - 재시도가 또 실패하면 번호를 올린 새 폴더(`_02`)로 다시 돌리고, 변환에는 앞의 재시도 폴더 뒤에 이어 붙임
+- 재시도 로그나 출력에 `None`(시간 초과, 연결 오류)이 있으면 그 재시도 폴더는 변환에 붙이지 않음. 끊긴 요청이 서버에서 계속 돌며 같은 폴더의 다른 질문 시간과 결과에 영향을 줬을 수 있어서. 서버 요청이 끝난 뒤 새 번호로 다시 돌림
 
 
 **5. 끝나고**
@@ -167,8 +168,15 @@ BEFORE=$(cat compare/results/$RUN.before) && AFTER=$(state) && test -n "$BEFORE"
 # 예측 파일은 4단계에서 pod 안에서 만들어 같이 가져옴 (재시도 폴더까지 합친 것). 세 회, 두 서비스 모두 채점
 # jeve-agent 레포 맨 위에서. n_data는 레포 옆 폴더(JevE/n_data)
 gold=../n_data/after/search_eval_50/questions.jsonl   # 0단계에서 정답을 다시 계산했다면 그 파일로 바꿈
-# 정답 파일의 ID와 질문 문장이 실행한 질문과 같은지 먼저 봄 (정답을 다시 계산했을 때 문항이 바뀌지 않았는지)
-python3 -c "import json,sys; q=lambda p: sorted((r['id'], r['question']) for r in map(json.loads, filter(str.strip, open(p, encoding='utf-8')))); sys.exit(0 if q('compare/questions_only.jsonl') == q(sys.argv[1]) else '실행 문항과 정답 파일의 ID나 질문 문장이 다름')" $gold && \
+# 정답 파일의 ID와 질문 문장이 세 회에서 실제로 실행한 질문(각 회 meta.json)과 같은지 먼저 봄
+python3 -c "
+import json, sys
+gold = sorted((r['id'], r['question']) for r in map(json.loads, filter(str.strip, open(sys.argv[1], encoding='utf-8'))))
+for r in (1, 2, 3):
+    meta = json.load(open(f'{sys.argv[2]}/run{r}/meta.json', encoding='utf-8'))
+    if sorted(meta['questions_by_id'].items()) != gold:
+        sys.exit(f'run{r}: 실행한 질문과 정답 파일의 ID나 질문 문장이 다름')
+" $gold compare/results/$RUN && \
 ( for r in 1 2 3; do for t in agent rag; do
   echo "run$r $t"
   python3 ../n_data/after/search_eval/score.py compare/results/$RUN/run$r/${t}_predictions.jsonl $gold || exit 1
