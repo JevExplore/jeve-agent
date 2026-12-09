@@ -39,6 +39,7 @@
 - RDS `rag` 스키마, `rag-rds` 시크릿 (인프라)
 - 첫 적재: `/rag/ingest` 한 번, `/health`에서 `people: 200`, `llm: gpt-6-sol`
 - 그래프 쪽: d_raw 200명 적재가 끝났는지
+- RAG 쪽: `/health`의 `data`(원천 해시, 모델, 기준일)가 의도한 적재인지, `last_failure`가 null인지. 실행기가 시작 때 두 서비스 `/health`와 질문 파일 해시를 `meta.json`(`services`, `questions_sha256`)에 남기고, RAG 응답마다 `data_version`이 붙음. 실험 중에 재적재하면 응답의 `data_version`이 섞여서 `to_predictions.py`가 멈춤
 - 팀에 OpenAI 키를 실행 시간대에 많이 쓴다고 알림 (RAG만 3회 약 $38)
 - **실행일 확인 (3단계 직전마다):** 한국 시간 실행일과 그래프 `Meta.base_date`(없으면 검색 에이전트가 쓰는 당일)를 확인함. 둘 다 2026-12-01~12-08 안이면 지금 정답을 씀(이 기간은 50문항 정답이 같다고 확인함). 하나라도 밖이면 두 날짜로 정답을 다시 계산함. 두 정답이 다르면 공통 정답이 없으니 실행하지 않고, 같으면 그 파일을 채점의 `gold`로 씀
 
