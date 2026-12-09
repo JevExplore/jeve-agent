@@ -23,6 +23,7 @@ class SearchAnchorTest(unittest.TestCase):
         self.first = profile("V0001", "서비스팀", "20140302", past_team="플랫폼팀")
         self.second = profile("V0002", "플랫폼팀", "20091130")
         self.store = Mock()
+        self.store.runs.return_value = (None, None)
         self.store.load.return_value = person_chunks(self.first) + person_chunks(self.second)
         self.searcher = Searcher(self.store)
 

@@ -53,8 +53,9 @@ def health(warm: bool = False, x_internal_token: str = Header(default="")):
         check_token(x_internal_token)
         if rerank.available():
             rerank.model()
+    # data: 마지막으로 끝난 적재의 버전, last_failure: 그 뒤에 실패한 적재 (없으면 null)
     return dict(status="ok", as_of=AS_OF, llm=LLM_MODEL, embedding=EMBED_MODEL, rerank_default=RERANK, rerank_available=rerank.available(),
-                reranker=RERANK_MODEL, **store.counts())
+                reranker=RERANK_MODEL, data=searcher.data_version, last_failure=searcher.failed_run, **store.counts())
 
 
 @app.post("/rag/search", dependencies=[Depends(check_token)])

@@ -30,13 +30,31 @@ def grounded_rows(row_ids, chunks):
     return list(dict.fromkeys(row_id for row_id in row_ids if row_id in available))
 
 
+def check_generation(chunks):
+    """덩어리의 ID가 자기 인물 것인지 확인한다. 근거 검증(grounded_rows)이 이 ID를 믿고 쓰기 때문이다."""
+    for chunk in chunks:
+        person = chunk["person_id"]
+        if not chunk["chunk_id"].startswith(person + "#") or any(not row.startswith(person + "-") for row in chunk["row_ids"]):
+            raise ValueError("적재된 덩어리의 인물·행 ID가 서로 맞지 않습니다. 전체를 다시 적재하세요.")
+
+
+def data_version(run):
+    """마지막으로 끝난 적재의 버전 (검색 응답과 /health에 같은 값). 적재 기록이 없으면 None."""
+    keys = ("scope", "source_hash", "as_of", "embed_model", "embed_dim", "chunk_version", "finished_at")
+    return {key: run[key] for key in keys} if run else None
+
+
 class Searcher:
     def __init__(self, store):
         self.store = store
         self.reload()
 
     def reload(self):
-        self.chunks = self.store.load()
+        chunks = self.store.load()
+        check_generation(chunks)
+        self.chunks = chunks
+        self.run, self.failed_run = self.store.runs()
+        self.data_version = data_version(self.run)
         self.bm25 = BM25([c["text"] for c in self.chunks])
         self.by_person = defaultdict(list)
         for i, c in enumerate(self.chunks):
@@ -198,7 +216,7 @@ class Searcher:
                     queries += names[:20]   # 확장판: 기준 인물의 프로젝트명, 고객사로 다시 검색
                     relation = True
 
-        result = dict(question=question, today=day, model=LLM_MODEL, answer_type=answer_type, anchor=anchor, anchor_person_id=anchor_id,
+        result = dict(question=question, today=day, model=LLM_MODEL, data_version=self.data_version, answer_type=answer_type, anchor=anchor, anchor_person_id=anchor_id,
                       queries=queries, expand=expand, rerank=use_rerank,
                       answer_text="", people=[], uncertain=[], items=[], count=None)
         if ambiguous:

@@ -20,6 +20,7 @@ class ApiHealthTest(unittest.TestCase):
     def setUp(self):
         store = Mock()
         store.load.return_value = []
+        store.runs.return_value = (None, None)
         store.counts.return_value = {"people": 0, "chunks": 0}
         with patch.dict(sys.modules), patch.dict(os.environ, {"INTERNAL_API_TOKEN": "synthetic-test-token"}):
             sys.modules.pop("app.main", None)
@@ -102,6 +103,11 @@ class ApiHealthTest(unittest.TestCase):
         self.assertEqual(retried.json()["skipped"], 3)
         self.assertEqual(answer.status_code, 200)
         self.assertEqual(answer.json()["anchor_person_id"], "V0002")
+        # 검색 응답과 /health가 방금 적재한 원천·모델·기준일을 같이 알려 줌
+        version = answer.json()["data_version"]
+        self.assertEqual(version["source_hash"], ingested.json()["source_hash"])
+        self.assertEqual((version["scope"], version["embed_model"], version["as_of"]),
+                         ("full", ingest.EMBED_MODEL, ingest.AS_OF))
         record = {"id": "synthetic", "status": answer.status_code, "response": answer.json()}
         self.assertTrue(valid("rag", record))
         self.assertEqual(rag(record), {

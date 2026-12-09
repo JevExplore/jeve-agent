@@ -22,6 +22,7 @@ def route(answer_type):
 class SearchGroundingTest(unittest.TestCase):
     def setUp(self):
         store = Mock()
+        store.runs.return_value = (None, None)
         store.load.return_value = person_chunks(profile("V0001")) + person_chunks(profile("V0002"))
         self.searcher = Searcher(store)
         self.project = next(i for i, c in enumerate(self.searcher.chunks) if "V0001-001" in c["row_ids"])
@@ -71,3 +72,30 @@ class SearchGroundingTest(unittest.TestCase):
 
         self.assertEqual(result["people"], [{"person_id": "V0001"}])
         self.assertEqual(result["items"][0]["evidence_rows"], ["V0001-001"])
+
+
+class GenerationTest(unittest.TestCase):
+    def searcher_for(self, chunks, runs=(None, None)):
+        store = Mock()
+        store.load.return_value = chunks
+        store.runs.return_value = runs
+        return Searcher(store)
+
+    def test_chunk_with_foreign_ids_is_rejected_when_loading(self):
+        own = person_chunks(profile("V0001"))
+        foreign_chunk = [dict(c, chunk_id="V0002#1") if i == 0 else c for i, c in enumerate(own)]
+        foreign_row = [dict(c, row_ids=["V0002-001"]) if c["row_ids"] else c for c in own]
+        for chunks in (foreign_chunk, foreign_row):
+            with self.assertRaisesRegex(ValueError, "ID가 서로 맞지 않습니다"):
+                self.searcher_for(chunks)
+
+    def test_data_version_comes_from_the_last_finished_run(self):
+        run = dict(status="ok", scope="full", source_hash="abc", as_of="20261201", embed_model="m", embed_dim=3,
+                   chunk_version="1", finished_at="2026-12-09T10:00:00+0900", people=1, error=None)
+        failed = dict(run, status="failed", error="RuntimeError: x")
+        searcher = self.searcher_for(person_chunks(profile("V0001")), (run, failed))
+        self.assertEqual(searcher.data_version["source_hash"], "abc")
+        self.assertNotIn("people", searcher.data_version)
+        self.assertEqual(searcher.failed_run["error"], "RuntimeError: x")
+        self.assertIsNone(self.searcher_for([]).data_version)   # 적재 기록이 없는 예전 데이터
+
