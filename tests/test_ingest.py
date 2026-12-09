@@ -9,7 +9,7 @@ import numpy as np
 
 from app import ingest, openai_client
 from app.config import EMBED_DIM
-from app.store import PgStore, Store
+from app.store import PgStore, Store, data_hash
 
 
 class IngestTest(unittest.TestCase):
@@ -114,18 +114,71 @@ class IngestTest(unittest.TestCase):
         self.assertEqual(failed["status"], "failed")
         self.assertIn("embedding unavailable", failed["error"])
 
-    def test_full_ingest_removes_people_missing_from_source_but_partial_does_not(self):
+    def test_missing_people_are_kept_unless_prune_is_requested_on_a_full_ingest(self):
         for person in ("V0001", "V0002"):
             self.write_profile(person, row_ids=[f"{person}-001"])
         store = self.make_store()
         self.run_ingest(store)
-        (self.raw / "V0002.json").unlink()
-        self.assertEqual(self.run_ingest(store, only=["V0001"])["removed"], 0)
+        (self.raw / "V0002.json").unlink()   # S3 동기화가 불완전한 상황과 같음
+        result = self.run_ingest(store)
+        self.assertEqual((result["removed"], result["missing"]), (0, 1))
         self.assertEqual(set(store.person_hashes()), {"V0001", "V0002"})
-        self.assertEqual(self.run_ingest(store)["removed"], 1)
+        self.assertEqual(self.run_ingest(store, prune=True, dry_run=True)["removed"], 1)
+        self.assertEqual(set(store.person_hashes()), {"V0001", "V0002"})
+        with self.assertRaises(ingest.SourceError):
+            self.run_ingest(store, only=["V0001"], prune=True)
+        self.assertEqual(self.run_ingest(store, prune=True)["removed"], 1)
         self.assertEqual(set(store.person_hashes()), {"V0001"})
-        self.assertEqual(store.counts()["people"], 1)
-        self.assertEqual(store.runs()[0]["people"], 1)
+        self.assertEqual((store.counts()["people"], store.runs()[0]["people"]), (1, 1))
+
+    def test_storage_failure_is_recorded_as_failed_and_not_as_the_latest_success(self):
+        self.write_profile("V0001", row_ids=["V0001-001"])
+        store = self.make_store()
+        self.run_ingest(store)
+        first = store.runs()[0]
+        self.write_profile("V0001", row_ids=["V0001-001", "V0001-002"])
+        real_insert = store._insert_run
+        calls = []
+
+        def fail_first(run):   # 데이터를 반영한 뒤 성공 기록을 쓰는 단계에서 실패 → 전부 롤백. 실패 기록은 정상으로 씀
+            calls.append(run["status"])
+            if len(calls) == 1:
+                raise RuntimeError("disk full")
+            return real_insert(run)
+
+        with patch.object(store, "_insert_run", side_effect=fail_first):
+            with self.assertRaises(RuntimeError):
+                self.run_ingest(store)
+        self.assertEqual(calls, ["ok", "failed"])
+        ok, failed = store.runs()
+        self.assertEqual(ok["run_id"], first["run_id"])
+        self.assertEqual(ok["source_hash"], first["source_hash"])
+        # 실패한 적재의 새 내용은 저장소에 반영되지 않음
+        self.assertNotEqual(store.person_hashes()["V0001"], ingest.prepare_profile(self.raw / "V0001.json")[1])
+        self.assertEqual((failed["status"], failed["data_hash"], failed["error"].split(":")[0]), ("failed", None, "RuntimeError"))
+        self.assertEqual(store.latest_run_id(), first["run_id"])
+
+    def test_partial_ingest_reports_the_stored_content_not_the_attempted_source(self):
+        for person in ("V0001", "V0002"):
+            self.write_profile(person, row_ids=[f"{person}-001"])
+        store = self.make_store()
+        self.run_ingest(store)
+        applied = store.runs()[0]
+        self.write_profile("V0002", row_ids=["V0002-001", "V0002-002"])   # 원천만 바뀌고 V0002는 적재하지 않음
+        self.run_ingest(store, only=["V0001"])
+        partial = store.runs()[0]
+        self.assertNotEqual(partial["source_hash"], applied["source_hash"])   # 시도한 원천은 달라짐
+        self.assertEqual(partial["data_hash"], applied["data_hash"])           # 저장된 내용은 그대로
+        self.run_ingest(store, only=["V0002"])
+        self.assertNotEqual(store.runs()[0]["data_hash"], applied["data_hash"])
+        self.assertEqual(store.runs()[0]["data_hash"], data_hash(store.person_hashes()))
+
+    def test_unreadable_source_json_is_a_source_error(self):
+        (self.raw / "V0001.json").write_bytes(b"\xff not json")
+        store = self.make_store()
+        with self.assertRaises(ingest.SourceError):
+            self.run_ingest(store)
+        self.assertEqual(store.runs()[1]["status"], "failed")
 
     def test_dry_run_changes_nothing_and_reports_removals(self):
         self.write_profile("V0001")

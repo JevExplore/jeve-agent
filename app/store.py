@@ -8,6 +8,7 @@
 벡터 비교는 둘 다 내적이다(OpenAI 임베딩은 길이가 1이라 코사인과 같다). pgvector도 색인 없이 전체를 비교해서
 두 저장소의 검색 결과가 같다. 덩어리가 수십만 개로 늘면 HNSW 색인을 더한다.
 """
+import hashlib
 import json
 import os
 import sqlite3
@@ -25,7 +26,7 @@ CREATE TABLE IF NOT EXISTS chunk (
   row_ids TEXT, period_from TEXT, period_to TEXT, embedding BLOB, embed_model TEXT);
 CREATE INDEX IF NOT EXISTS idx_chunk_person ON chunk(person_id);
 CREATE TABLE IF NOT EXISTS ingest_run (
-  run_id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL, scope TEXT, source_hash TEXT, as_of TEXT,
+  run_id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL, scope TEXT, source_hash TEXT, data_hash TEXT, as_of TEXT,
   embed_model TEXT, embed_dim INTEGER, chunk_version TEXT, people INTEGER, chunks INTEGER, updated INTEGER,
   skipped INTEGER, removed INTEGER, error TEXT, finished_at REAL);
 """
@@ -52,6 +53,7 @@ CREATE TABLE IF NOT EXISTS rag.ingest_run (
   status        text NOT NULL,
   scope         text,
   source_hash   text,
+  data_hash     text,
   as_of         text,
   embed_model   text,
   embed_dim     integer,
@@ -64,14 +66,24 @@ CREATE TABLE IF NOT EXISTS rag.ingest_run (
 
 CHUNK_COLUMNS = "chunk_id, person_id, section, part, header, text, row_ids, period_from, period_to"
 # 적재 기록 칸. status: ok(적재 끝) / failed(원천 검증이나 임베딩, 저장 실패). scope: full(원천 전체) / partial(--only)
-RUN_COLUMNS = ("status", "scope", "source_hash", "as_of", "embed_model", "embed_dim", "chunk_version",
+# source_hash: 이 적재가 읽은 원천 폴더 전체의 해시(시도한 원천). data_hash: 적재 뒤 저장소에 실제로 있는 내용의 식별자(검색·평가 기준)
+RUN_COLUMNS = ("status", "scope", "source_hash", "data_hash", "as_of", "embed_model", "embed_dim", "chunk_version",
                "people", "chunks", "updated", "skipped", "removed", "error")
 RUN_SELECT = ", ".join(RUN_COLUMNS) + ", finished_at"
 
 
+def data_hash(hashes):
+    """저장된 사람과 그 적재 키 전체의 해시. 같은 내용이 저장돼 있으면 어떤 경로로 적재했든 같다."""
+    digest = hashlib.sha256()
+    for person_id in sorted(hashes):
+        digest.update(f"{person_id}:{hashes[person_id]}\n".encode())
+    return digest.hexdigest()
+
+
 def run_row(row):
-    """적재 기록 한 줄 → dict (시각은 문자열)."""
-    data = dict(zip(RUN_COLUMNS + ("finished_at",), row))
+    """적재 기록 한 줄(run_id가 맨 앞) → dict (시각은 문자열)."""
+    row_id, *row = row
+    data = dict(zip(RUN_COLUMNS + ("finished_at",), row), run_id=row_id)
     if data["finished_at"] is not None and not isinstance(data["finished_at"], (int, float)):
         data["finished_at"] = data["finished_at"].isoformat()
     elif data["finished_at"] is not None:
@@ -144,7 +156,8 @@ class Store:
                 self.db.execute("DELETE FROM document WHERE person_id = ?", (person_id,))
             if run:
                 counts = self.counts()
-                self._insert_run(dict(run, people=counts["people"], chunks=counts["chunks"]))
+                self._insert_run(dict(run, status="ok", error=None, data_hash=data_hash(self.person_hashes()),
+                                      people=counts["people"], chunks=counts["chunks"]))
 
     def _insert_run(self, run):
         self.db.execute(f"INSERT INTO ingest_run ({', '.join(RUN_COLUMNS)}, finished_at) VALUES ({','.join('?' * len(RUN_COLUMNS))}, ?)",
@@ -161,7 +174,11 @@ class Store:
         failed = self.db.execute(
             f"SELECT run_id, {RUN_SELECT} FROM ingest_run WHERE status = 'failed' AND run_id > ? ORDER BY run_id DESC LIMIT 1",
             (ok[0] if ok else 0,)).fetchone()
-        return (run_row(ok[1:]) if ok else None), (run_row(failed[1:]) if failed else None)
+        return (run_row(ok) if ok else None), (run_row(failed) if failed else None)
+
+    def latest_run_id(self):
+        """저장된 데이터를 마지막으로 바꾼 적재의 번호 (없으면 None). 검색이 읽은 세대가 그대로인지 확인하는 데 씀."""
+        return self.db.execute("SELECT MAX(run_id) FROM ingest_run WHERE status = 'ok'").fetchone()[0]
 
     def load(self):
         """덩어리 목록 (chunk_id 순). 벡터는 이 저장소 안에 두고 nearest에서 쓴다."""
@@ -261,7 +278,9 @@ class PgStore:
                 if run:
                     cur.execute("SELECT (SELECT COUNT(*) FROM rag.document), (SELECT COUNT(*) FROM rag.chunk)")
                     people, chunk_count = cur.fetchone()
-                    self._insert_run(cur, dict(run, people=people, chunks=chunk_count))
+                    cur.execute("SELECT person_id, content_hash FROM rag.document")
+                    self._insert_run(cur, dict(run, status="ok", error=None, data_hash=data_hash(dict(cur.fetchall())),
+                                               people=people, chunks=chunk_count))
 
     @staticmethod
     def _insert_run(cur, run):
@@ -282,7 +301,13 @@ class PgStore:
             cur.execute(f"SELECT run_id, {RUN_SELECT} FROM rag.ingest_run WHERE status = 'failed' AND run_id > %s "
                         "ORDER BY run_id DESC LIMIT 1", (ok[0] if ok else 0,))
             failed = cur.fetchone()
-        return (run_row(ok[1:]) if ok else None), (run_row(failed[1:]) if failed else None)
+        return (run_row(ok) if ok else None), (run_row(failed) if failed else None)
+
+    def latest_run_id(self):
+        """저장된 데이터를 마지막으로 바꾼 적재의 번호 (없으면 None). 검색이 읽은 세대가 그대로인지 확인하는 데 씀."""
+        with self.cursor() as cur:
+            cur.execute("SELECT MAX(run_id) FROM rag.ingest_run WHERE status = 'ok'")
+            return cur.fetchone()[0]
 
     def load(self):
         with self.cursor() as cur:
