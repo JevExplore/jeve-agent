@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from app.chunks import person_chunks
-from app.search import Searcher
+from app.search import GenerationChanged, Searcher, failure_summary
 
 
 def profile(person_id):
@@ -23,6 +23,7 @@ class SearchGroundingTest(unittest.TestCase):
     def setUp(self):
         store = Mock()
         store.runs.return_value = (None, None)
+        store.latest_run_id.return_value = None
         store.load.return_value = person_chunks(profile("V0001")) + person_chunks(profile("V0002"))
         self.searcher = Searcher(store)
         self.project = next(i for i, c in enumerate(self.searcher.chunks) if "V0001-001" in c["row_ids"])
@@ -79,6 +80,7 @@ class GenerationTest(unittest.TestCase):
         store = Mock()
         store.load.return_value = chunks
         store.runs.return_value = runs
+        store.latest_run_id.return_value = None
         return Searcher(store)
 
     def test_chunk_with_foreign_ids_is_rejected_when_loading(self):
@@ -98,4 +100,99 @@ class GenerationTest(unittest.TestCase):
         self.assertNotIn("people", searcher.data_version)
         self.assertEqual(searcher.failed_run["error"], "RuntimeError: x")
         self.assertIsNone(self.searcher_for([]).data_version)   # 적재 기록이 없는 예전 데이터
+
+    def test_search_keeps_its_generation_when_reload_happens_midway(self):
+        old_run = dict(status="ok", scope="full", source_hash="s1", data_hash="old", as_of="20261201", embed_model="m",
+                       embed_dim=3, chunk_version="1", finished_at="t1", run_id=5)
+        store = Mock()
+        store.load.return_value = person_chunks(profile("V0001"))
+        store.runs.return_value = (old_run, None)
+        store.latest_run_id.return_value = 5
+        searcher = Searcher(store)
+        old_hit = next(i for i, c in enumerate(searcher.chunks) if "V0001-001" in c["row_ids"])
+
+        def retrieve_then_reload(*_args, **_kwargs):
+            hits = [old_hit]
+            store.load.return_value = person_chunks(profile("V0002"))   # 새 세대 (검색 도중 /rag/ingest가 끝남)
+            store.runs.return_value = (dict(old_run, data_hash="new"), None)
+            searcher.reload()
+            return hits, {old_hit: 1}, [hits]
+
+        with patch.object(searcher, "retrieve", side_effect=retrieve_then_reload), patch("app.search.structured") as structured:
+            structured.side_effect = [route("people"),
+                                      {"fit": "yes", "reason": "ok", "evidence_rows": ["V0001-001"]}]
+            result = searcher.search("질문", use_rerank=False)
+
+        self.assertEqual(result["data_version"]["data_hash"], "old")
+        self.assertEqual(result["candidate_ids"], ["V0001"])
+        self.assertEqual(result["people"][0]["evidence_rows"], ["V0001-001"])
+        self.assertEqual(searcher.data_version["data_hash"], "new")   # 다음 요청부터 새 세대
+
+    def test_search_fails_when_the_store_changed_after_the_generation_was_loaded(self):
+        run = dict(status="ok", scope="full", source_hash="s", data_hash="d", as_of="20261201", embed_model="m",
+                   embed_dim=3, chunk_version="1", finished_at="t", run_id=5)
+        store = Mock()
+        store.load.return_value = person_chunks(profile("V0001"))
+        store.runs.return_value = (run, None)
+        store.latest_run_id.return_value = 5
+        searcher = Searcher(store)
+        hit = 0
+
+        def retrieve_while_ingest_commits(*_args, **_kwargs):
+            store.latest_run_id.return_value = 6   # 저장소에 새 적재가 커밋됐지만 아직 reload 전
+            return [hit], {hit: 1}, [[hit]]
+
+        with patch.object(searcher, "retrieve", side_effect=retrieve_while_ingest_commits), patch("app.search.structured") as structured:
+            structured.side_effect = [route("people"), route("people")]   # 재시도에서도 저장소가 계속 바뀌면 실패
+            with self.assertRaises(GenerationChanged):
+                searcher.search("질문", use_rerank=False)
+
+    def test_search_reloads_once_when_another_process_ingested_and_retries(self):
+        run = dict(status="ok", scope="full", source_hash="s", data_hash="d1", as_of="20261201", embed_model="m",
+                   embed_dim=3, chunk_version="1", finished_at="t", run_id=5)
+        store = Mock()
+        store.load.return_value = person_chunks(profile("V0001"))
+        store.runs.return_value = (run, None)
+        store.latest_run_id.return_value = 5
+        searcher = Searcher(store)
+        calls = []
+
+        def retrieve(*_args, **_kwargs):
+            calls.append(searcher.data_version["data_hash"])
+            if len(calls) == 1:   # 첫 시도 중에 CLI 적재가 커밋됨
+                store.load.return_value = person_chunks(profile("V0002"))
+                store.runs.return_value = (dict(run, run_id=6, data_hash="d2"), None)
+                store.latest_run_id.return_value = 6
+            hit = 0
+            return [hit], {hit: 1}, [[hit]]
+
+        with patch.object(searcher, "retrieve", side_effect=retrieve), patch("app.search.structured") as structured:
+            structured.side_effect = [route("people"), route("people"),
+                                      {"fit": "no", "reason": "x", "evidence_rows": []}]
+            result = searcher.search("질문", use_rerank=False)
+
+        self.assertEqual(result["data_version"]["data_hash"], "d2")   # 두 번째 시도는 새 세대
+        self.assertEqual(result["candidate_ids"], ["V0002"])
+        self.assertEqual(len(calls), 2)
+
+    def test_search_reloads_before_starting_when_the_store_already_changed(self):
+        run = dict(status="ok", scope="full", source_hash="s", data_hash="d1", as_of="a", embed_model="m",
+                   embed_dim=3, chunk_version="1", finished_at="t", run_id=5)
+        store = Mock()
+        store.load.return_value = person_chunks(profile("V0001"))
+        store.runs.return_value = (run, None)
+        store.latest_run_id.return_value = 5
+        searcher = Searcher(store)
+        store.runs.return_value = (dict(run, run_id=7, data_hash="d3"), None)
+        store.latest_run_id.return_value = 7
+        with patch.object(searcher, "retrieve", return_value=([0], {0: 1}, [[0]])), patch("app.search.structured") as structured:
+            structured.side_effect = [route("people"), {"fit": "no", "reason": "x", "evidence_rows": []}]
+            result = searcher.search("질문", use_rerank=False)
+        self.assertEqual(result["data_version"]["data_hash"], "d3")
+        self.assertEqual(store.load.call_count, 2)
+
+    def test_failure_summary_hides_the_error_message(self):
+        failed = dict(status="failed", scope="full", finished_at="t", error="ValueError: V0001.json: 내용 노출 금지")
+        self.assertEqual(failure_summary(failed), dict(status="failed", finished_at="t", scope="full", error_type="ValueError"))
+        self.assertIsNone(failure_summary(None))
 

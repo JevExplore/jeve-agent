@@ -4,7 +4,9 @@
      → ③ Reranker로 다시 줄 세우기 (관계 질문 확장일 때는 검색어별 몫 보장) → 사람 단위 후보
      → ④ 사람 질문이면 후보마다 LLM 적합도 판단, 아니면 검색된 글로 LLM이 답 → 응답(답, 근거 row_id, 단계별 시간, 토큰)
 """
+import copy
 import re
+import threading
 import time
 from datetime import date
 from collections import defaultdict
@@ -38,27 +40,84 @@ def check_generation(chunks):
             raise ValueError("적재된 덩어리의 인물·행 ID가 서로 맞지 않습니다. 전체를 다시 적재하세요.")
 
 
+class GenerationChanged(Exception):
+    """검색하는 동안 저장소의 적재가 바뀌어 읽은 글과 벡터가 같은 세대가 아니다. 잠시 뒤 다시 요청하면 된다."""
+
+
 def data_version(run):
-    """마지막으로 끝난 적재의 버전 (검색 응답과 /health에 같은 값). 적재 기록이 없으면 None."""
-    keys = ("scope", "source_hash", "as_of", "embed_model", "embed_dim", "chunk_version", "finished_at")
-    return {key: run[key] for key in keys} if run else None
+    """저장소에 실제로 들어 있는 내용의 버전 (검색 응답과 /health에 같은 값). 적재 기록이 없으면 None.
+    data_hash가 저장된 내용의 식별자(평가 기준)이고, source_hash는 그 적재가 읽은 원천 폴더 전체의 해시다."""
+    keys = ("data_hash", "source_hash", "scope", "as_of", "embed_model", "embed_dim", "chunk_version", "finished_at")
+    return {key: run.get(key) for key in keys} if run else None
+
+
+def failure_summary(run):
+    """/health에 내려 줄 실패 요약. 오류 원문은 DB 기록에만 있고 여기에는 유형만 둔다."""
+    if not run:
+        return None
+    return dict(status=run["status"], finished_at=run["finished_at"], scope=run["scope"],
+                error_type=(run.get("error") or "").partition(":")[0] or None)
+
+
+class Generation:
+    """한 번 불러온 적재 세대. 만든 뒤에는 바꾸지 않아서, 검색 하나가 이것을 잡고 있으면 도중에 reload가 끼어도 글·색인·버전이 같다."""
+
+    def __init__(self, chunks, run, failed_run):
+        check_generation(chunks)
+        self.chunks = chunks
+        self.run, self.failed_run = run, failed_run
+        self.run_id = run.get("run_id") if run else None
+        self.data_version = data_version(run)
+        self.bm25 = BM25([c["text"] for c in chunks])
+        self.by_person = defaultdict(list)
+        for i, c in enumerate(chunks):
+            self.by_person[c["person_id"]].append(i)
 
 
 class Searcher:
     def __init__(self, store):
         self.store = store
+        self.swap = threading.Lock()   # 세대를 바꾸는 동작끼리 겹쳐 오래된 세대로 되돌아가지 않게
         self.reload()
 
+    # 세대는 한 속성(_gen)으로만 바꿔서 reload 도중에 일부만 새 값인 상태를 읽지 않게 한다
+    chunks = property(lambda self: self._gen.chunks)
+    bm25 = property(lambda self: self._gen.bm25)
+    by_person = property(lambda self: self._gen.by_person)
+    run_id = property(lambda self: self._gen.run_id)
+    data_version = property(lambda self: self._gen.data_version)
+    failed_run = property(lambda self: self._gen.failed_run)
+
     def reload(self):
+        with self.swap:
+            self._load()
+
+    def _load(self):
         chunks = self.store.load()
-        check_generation(chunks)
-        self.chunks = chunks
-        self.run, self.failed_run = self.store.runs()
-        self.data_version = data_version(self.run)
-        self.bm25 = BM25([c["text"] for c in self.chunks])
-        self.by_person = defaultdict(list)
-        for i, c in enumerate(self.chunks):
-            self.by_person[c["person_id"]].append(i)
+        run, failed_run = self.store.runs()
+        self._gen = Generation(chunks, run, failed_run)
+
+    def reload_if_changed(self):
+        """다른 곳(CLI 적재, 다른 서버)에서 저장소가 바뀌었으면 새 세대를 불러온다. 바뀌지 않았으면 아무것도 안 함."""
+        with self.swap:
+            if self.store.latest_run_id() != self.run_id:
+                self._load()
+
+    def refresh_failure(self):
+        """적재가 실패한 뒤 /health에 바로 보이게 한다. 글과 색인은 그대로 두고 실패 기록만 바꾼다."""
+        with self.swap:
+            try:
+                failed = self.store.runs()[1]
+            except Exception:   # 기록을 못 읽어도 원래 적재 오류를 가리지 않는다
+                return
+            gen = copy.copy(self._gen)
+            gen.failed_run = failed
+            self._gen = gen
+
+    def ensure_current(self):
+        """저장소의 적재가 이 세대 그대로인지 확인한다 (벡터 검색은 저장소의 현재 상태를 읽기 때문)."""
+        if self.store.latest_run_id() != self.run_id:
+            raise GenerationChanged("검색 중에 적재가 바뀌었습니다. 다시 요청하세요.")
 
     # ---------------------------------------------------------------- 검색
     def retrieve(self, queries, k=TOP_CHUNKS):
@@ -197,6 +256,16 @@ class Searcher:
         return top[:TOP_CHUNKS], rrf, "sum", "rrf"
 
     def search(self, question, expand=True, top_people=TOP_PEOPLE, use_rerank=RERANK):
+        # 이 요청이 읽을 세대를 고정한다. reload는 새 세대를 따로 만들어 바꾸므로 이 복사본은 요청이 끝날 때까지 그대로다.
+        # 저장소가 다른 곳에서 바뀌었으면 시작 전에 새 세대로 바꾸고, 검색 도중 바뀐 것을 알게 되면 한 번만 다시 시도한다
+        self.reload_if_changed()
+        try:
+            return copy.copy(self)._search(question, expand, top_people, use_rerank)
+        except GenerationChanged:
+            self.reload_if_changed()
+            return copy.copy(self)._search(question, expand, top_people, use_rerank)
+
+    def _search(self, question, expand, top_people, use_rerank):
         usage, timings, started = {}, {}, time.perf_counter()
         day = prompts.today()   # 한 질문 안에서는 같은 날짜 (자정을 넘겨도 단계마다 달라지지 않게)
         rule = prompts.date_rule(day)
@@ -228,6 +297,7 @@ class Searcher:
         t = time.perf_counter()
         top, rrf, per_query = self.retrieve(queries, k=max(TOP_CHUNKS, RERANK_POOL) if use_rerank else TOP_CHUNKS)
         timings["retrieve"] = time.perf_counter() - t
+        self.ensure_current()   # 벡터 검색이 읽은 저장소가 이 세대와 같은지
         top, chunk_score, combine, mode = self.narrow(question, queries, top, rrf, per_query, relation, use_rerank, timings)
 
         result["narrow"] = mode
