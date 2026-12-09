@@ -41,7 +41,9 @@ class IngestTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         ingest.ingest(store)
                 embed.assert_not_called()
-                self.assertEqual(store.mock_calls, [])
+                store.apply_ingest.assert_not_called()   # 데이터는 안 바꾸고 실패 기록만 남김
+                store.record_run.assert_called_once()
+                self.assertEqual(store.record_run.call_args.args[0]["status"], "failed")
 
     def test_unchanged_profile_is_reused_and_embedding_model_change_is_not(self):
         self.write_profile("V0001", row_ids=["V0001-001"])
@@ -74,6 +76,92 @@ class IngestTest(unittest.TestCase):
                 self.assertEqual(store.content_hash("V0001"), fingerprint)
                 self.assertEqual(store.counts()["chunks"], len(chunks))
 
+
+    def make_store(self):
+        store = Store(self.raw / "gen.sqlite")
+        self.addCleanup(store.db.close)
+        return store
+
+    @staticmethod
+    def make_vectors(texts):
+        return np.ones((len(texts), EMBED_DIM), dtype=np.float32)
+
+    def run_ingest(self, store, **kwargs):
+        with patch.object(ingest, "RAW_DIR", self.raw), patch.object(ingest, "embed", side_effect=self.make_vectors):
+            return ingest.ingest(store, log=lambda _: None, **kwargs)
+
+    def test_failure_while_embedding_keeps_the_previous_generation_and_records_it(self):
+        self.write_profile("V0001", row_ids=["V0001-001"])
+        store = self.make_store()
+        self.run_ingest(store)
+        before = store.person_hashes()
+        self.write_profile("V0001", row_ids=["V0001-001", "V0001-002"])
+        self.write_profile("V0002", row_ids=["V0002-001"])
+        calls = []
+
+        def flaky(texts):
+            calls.append(texts)
+            if len(calls) == 2:
+                raise RuntimeError("embedding unavailable")
+            return self.make_vectors(texts)
+
+        with patch.object(ingest, "RAW_DIR", self.raw), patch.object(ingest, "embed", side_effect=flaky):
+            with self.assertRaises(RuntimeError):
+                ingest.ingest(store, log=lambda _: None)
+        self.assertEqual(store.person_hashes(), before)   # 첫 사람만 새 내용으로 바뀐 혼합 상태가 없음
+        ok, failed = store.runs()
+        self.assertEqual(ok["status"], "ok")
+        self.assertEqual(failed["status"], "failed")
+        self.assertIn("embedding unavailable", failed["error"])
+
+    def test_full_ingest_removes_people_missing_from_source_but_partial_does_not(self):
+        for person in ("V0001", "V0002"):
+            self.write_profile(person, row_ids=[f"{person}-001"])
+        store = self.make_store()
+        self.run_ingest(store)
+        (self.raw / "V0002.json").unlink()
+        self.assertEqual(self.run_ingest(store, only=["V0001"])["removed"], 0)
+        self.assertEqual(set(store.person_hashes()), {"V0001", "V0002"})
+        self.assertEqual(self.run_ingest(store)["removed"], 1)
+        self.assertEqual(set(store.person_hashes()), {"V0001"})
+        self.assertEqual(store.counts()["people"], 1)
+        self.assertEqual(store.runs()[0]["people"], 1)
+
+    def test_dry_run_changes_nothing_and_reports_removals(self):
+        self.write_profile("V0001")
+        store = self.make_store()
+        self.run_ingest(store)
+        self.write_profile("V0001", row_ids=["V0001-001"])
+        self.assertEqual(self.run_ingest(store, dry_run=True)["people"], 1)
+        self.assertEqual(store.runs()[0]["updated"], 1)   # 처음 적재 기록 그대로
+        self.assertEqual(self.run_ingest(store)["people"], 1)
+
+    def test_empty_source_and_unknown_only_id_are_rejected_without_deleting(self):
+        self.write_profile("V0001")
+        store = self.make_store()
+        self.run_ingest(store)
+        with self.assertRaises(ValueError):
+            self.run_ingest(store, only=["V0009"])
+        (self.raw / "V0001.json").unlink()
+        with self.assertRaises(ValueError):   # S3 동기화가 비면 전체 삭제로 이어지면 안 됨
+            self.run_ingest(store)
+        self.assertEqual(set(store.person_hashes()), {"V0001"})
+        self.assertEqual(store.runs()[1]["status"], "failed")
+
+    def test_run_records_source_hash_and_chunk_version_changes_reingest(self):
+        self.write_profile("V0001", row_ids=["V0001-001"])
+        store = self.make_store()
+        self.run_ingest(store)
+        first = store.runs()[0]
+        self.assertEqual((first["scope"], first["as_of"], first["embed_dim"], first["chunk_version"]),
+                         ("full", ingest.AS_OF, EMBED_DIM, ingest.CHUNK_VERSION))
+        self.assertEqual(self.run_ingest(store)["skipped"], 1)
+        self.assertEqual(store.runs()[0]["source_hash"], first["source_hash"])
+        with patch.object(ingest, "CHUNK_VERSION", "next"):
+            self.assertEqual(self.run_ingest(store)["people"], 1)
+        self.write_profile("V0001", row_ids=["V0001-001", "V0001-002"])
+        self.run_ingest(store)
+        self.assertNotEqual(store.runs()[0]["source_hash"], first["source_hash"])
 
     def test_sqlite_rejects_an_existing_store_with_another_embedding_dimension(self):
         self.write_profile("V0001")

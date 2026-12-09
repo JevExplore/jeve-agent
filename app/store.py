@@ -24,6 +24,10 @@ CREATE TABLE IF NOT EXISTS chunk (
   chunk_id TEXT PRIMARY KEY, person_id TEXT NOT NULL, section TEXT, part TEXT, header TEXT, text TEXT,
   row_ids TEXT, period_from TEXT, period_to TEXT, embedding BLOB, embed_model TEXT);
 CREATE INDEX IF NOT EXISTS idx_chunk_person ON chunk(person_id);
+CREATE TABLE IF NOT EXISTS ingest_run (
+  run_id INTEGER PRIMARY KEY AUTOINCREMENT, status TEXT NOT NULL, scope TEXT, source_hash TEXT, as_of TEXT,
+  embed_model TEXT, embed_dim INTEGER, chunk_version TEXT, people INTEGER, chunks INTEGER, updated INTEGER,
+  skipped INTEGER, removed INTEGER, error TEXT, finished_at REAL);
 """
 
 PG_SCHEMA = f"""
@@ -43,9 +47,42 @@ CREATE TABLE IF NOT EXISTS rag.chunk (
   embed_model text
 );
 CREATE INDEX IF NOT EXISTS chunk_person_idx ON rag.chunk (person_id);
+CREATE TABLE IF NOT EXISTS rag.ingest_run (
+  run_id        bigserial PRIMARY KEY,
+  status        text NOT NULL,
+  scope         text,
+  source_hash   text,
+  as_of         text,
+  embed_model   text,
+  embed_dim     integer,
+  chunk_version text,
+  people        integer, chunks integer, updated integer, skipped integer, removed integer,
+  error         text,
+  finished_at   timestamptz NOT NULL DEFAULT now()
+);
 """
 
 CHUNK_COLUMNS = "chunk_id, person_id, section, part, header, text, row_ids, period_from, period_to"
+# 적재 기록 칸. status: ok(적재 끝) / failed(원천 검증이나 임베딩, 저장 실패). scope: full(원천 전체) / partial(--only)
+RUN_COLUMNS = ("status", "scope", "source_hash", "as_of", "embed_model", "embed_dim", "chunk_version",
+               "people", "chunks", "updated", "skipped", "removed", "error")
+RUN_SELECT = ", ".join(RUN_COLUMNS) + ", finished_at"
+
+
+def run_row(row):
+    """적재 기록 한 줄 → dict (시각은 문자열)."""
+    data = dict(zip(RUN_COLUMNS + ("finished_at",), row))
+    if data["finished_at"] is not None and not isinstance(data["finished_at"], (int, float)):
+        data["finished_at"] = data["finished_at"].isoformat()
+    elif data["finished_at"] is not None:
+        data["finished_at"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(data["finished_at"]))
+    return data
+
+
+def checked_updates(updates):
+    """(person_id, source, content_hash, chunks, vectors, embed_model) 목록의 벡터를 모두 검증해 numpy로."""
+    return [(pid, source, digest, chunks, validated_vectors(chunks, vectors), model)
+            for pid, source, digest, chunks, vectors, model in updates]
 
 
 def validated_vectors(chunks, vectors):
@@ -81,17 +118,50 @@ class Store:
         row = self.db.execute("SELECT content_hash FROM document WHERE person_id = ?", (person_id,)).fetchone()
         return row[0] if row else None
 
+    def person_hashes(self):
+        """적재된 사람 → 적재 키."""
+        return dict(self.db.execute("SELECT person_id, content_hash FROM document").fetchall())
+
     def replace_person(self, person_id, source, content_hash, chunks, vectors, embed_model):
         """그 사람의 덩어리를 모두 지우고 새로 넣는다 (사람 단위로 통째로)."""
-        vectors = validated_vectors(chunks, vectors)
+        self.apply_ingest([(person_id, source, content_hash, chunks, vectors, embed_model)], [], None)
+
+    def apply_ingest(self, updates, remove_ids, run):
+        """바뀐 사람 덮어쓰기, 원천에서 사라진 사람 삭제, 적재 기록(run)을 한 트랜잭션으로 반영한다.
+        중간에 실패하면 이전 적재가 그대로 남는다."""
+        updates = checked_updates(updates)
         with self.db:
-            self.db.execute("DELETE FROM chunk WHERE person_id = ?", (person_id,))
-            self.db.executemany(
-                "INSERT INTO chunk VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                [(c["chunk_id"], person_id, c["section"], c["part"], c["header"], c["text"], json.dumps(c["row_ids"]),
-                  c["period_from"], c["period_to"], np.asarray(v, dtype=np.float32).tobytes(), embed_model)
-                 for c, v in zip(chunks, vectors)])
-            self.db.execute("INSERT OR REPLACE INTO document VALUES (?,?,?,?)", (person_id, source, content_hash, time.time()))
+            for person_id, source, digest, chunks, vectors, embed_model in updates:
+                self.db.execute("DELETE FROM chunk WHERE person_id = ?", (person_id,))
+                self.db.executemany(
+                    "INSERT INTO chunk VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    [(c["chunk_id"], person_id, c["section"], c["part"], c["header"], c["text"], json.dumps(c["row_ids"]),
+                      c["period_from"], c["period_to"], np.asarray(v, dtype=np.float32).tobytes(), embed_model)
+                     for c, v in zip(chunks, vectors)])
+                self.db.execute("INSERT OR REPLACE INTO document VALUES (?,?,?,?)", (person_id, source, digest, time.time()))
+            for person_id in remove_ids:
+                self.db.execute("DELETE FROM chunk WHERE person_id = ?", (person_id,))
+                self.db.execute("DELETE FROM document WHERE person_id = ?", (person_id,))
+            if run:
+                counts = self.counts()
+                self._insert_run(dict(run, people=counts["people"], chunks=counts["chunks"]))
+
+    def _insert_run(self, run):
+        self.db.execute(f"INSERT INTO ingest_run ({', '.join(RUN_COLUMNS)}, finished_at) VALUES ({','.join('?' * len(RUN_COLUMNS))}, ?)",
+                        [run.get(column) for column in RUN_COLUMNS] + [time.time()])
+
+    def record_run(self, run):
+        """실패한 적재를 남긴다 (데이터는 바꾸지 않음)."""
+        with self.db:
+            self._insert_run(run)
+
+    def runs(self):
+        """(마지막으로 끝난 적재, 그 뒤의 실패 기록 또는 None)."""
+        ok = self.db.execute(f"SELECT run_id, {RUN_SELECT} FROM ingest_run WHERE status = 'ok' ORDER BY run_id DESC LIMIT 1").fetchone()
+        failed = self.db.execute(
+            f"SELECT run_id, {RUN_SELECT} FROM ingest_run WHERE status = 'failed' AND run_id > ? ORDER BY run_id DESC LIMIT 1",
+            (ok[0] if ok else 0,)).fetchone()
+        return (run_row(ok[1:]) if ok else None), (run_row(failed[1:]) if failed else None)
 
     def load(self):
         """덩어리 목록 (chunk_id 순). 벡터는 이 저장소 안에 두고 nearest에서 쓴다."""
@@ -160,21 +230,59 @@ class PgStore:
             row = cur.fetchone()
         return row[0] if row else None
 
+    def person_hashes(self):
+        with self.cursor() as cur:
+            cur.execute("SELECT person_id, content_hash FROM rag.document")
+            return dict(cur.fetchall())
+
     def replace_person(self, person_id, source, content_hash, chunks, vectors, embed_model):
         """사람 단위로 통째로 바꾼다 (한 트랜잭션)."""
-        vectors = validated_vectors(chunks, vectors)
+        self.apply_ingest([(person_id, source, content_hash, chunks, vectors, embed_model)], [], None)
+
+    def apply_ingest(self, updates, remove_ids, run):
+        """바뀐 사람 덮어쓰기, 원천에서 사라진 사람 삭제, 적재 기록(run)을 한 트랜잭션으로 반영한다.
+        중간에 실패하면 이전 적재가 그대로 남는다."""
+        updates = checked_updates(updates)
         with self.lock:
             db = self.connect()
             with db.transaction(), db.cursor() as cur:
-                cur.execute("INSERT INTO rag.document VALUES (%s, %s, %s, now()) ON CONFLICT (person_id) DO UPDATE "
-                            "SET source = EXCLUDED.source, content_hash = EXCLUDED.content_hash, ingested_at = now()",
-                            (person_id, source, content_hash))
-                cur.execute("DELETE FROM rag.chunk WHERE person_id = %s", (person_id,))
-                cur.executemany(
-                    "INSERT INTO rag.chunk VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s)",
-                    [(c["chunk_id"], person_id, c["section"], c["part"], c["header"], c["text"], list(c["row_ids"]),
-                      c["period_from"], c["period_to"], to_vector(v), embed_model)
-                     for c, v in zip(chunks, vectors)])
+                for person_id, source, digest, chunks, vectors, embed_model in updates:
+                    cur.execute("INSERT INTO rag.document VALUES (%s, %s, %s, now()) ON CONFLICT (person_id) DO UPDATE "
+                                "SET source = EXCLUDED.source, content_hash = EXCLUDED.content_hash, ingested_at = now()",
+                                (person_id, source, digest))
+                    cur.execute("DELETE FROM rag.chunk WHERE person_id = %s", (person_id,))
+                    cur.executemany(
+                        "INSERT INTO rag.chunk VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::vector, %s)",
+                        [(c["chunk_id"], person_id, c["section"], c["part"], c["header"], c["text"], list(c["row_ids"]),
+                          c["period_from"], c["period_to"], to_vector(v), embed_model)
+                         for c, v in zip(chunks, vectors)])
+                if remove_ids:   # chunk는 document 삭제에 따라 같이 지워짐 (ON DELETE CASCADE)
+                    cur.execute("DELETE FROM rag.document WHERE person_id = ANY(%s)", (list(remove_ids),))
+                if run:
+                    cur.execute("SELECT (SELECT COUNT(*) FROM rag.document), (SELECT COUNT(*) FROM rag.chunk)")
+                    people, chunk_count = cur.fetchone()
+                    self._insert_run(cur, dict(run, people=people, chunks=chunk_count))
+
+    @staticmethod
+    def _insert_run(cur, run):
+        cur.execute(f"INSERT INTO rag.ingest_run ({', '.join(RUN_COLUMNS)}) VALUES ({', '.join(['%s'] * len(RUN_COLUMNS))})",
+                    [run.get(column) for column in RUN_COLUMNS])
+
+    def record_run(self, run):
+        """실패한 적재를 남긴다 (데이터는 바꾸지 않음)."""
+        with self.lock:
+            with self.connect().cursor() as cur:
+                self._insert_run(cur, run)
+
+    def runs(self):
+        """(마지막으로 끝난 적재, 그 뒤의 실패 기록 또는 None)."""
+        with self.cursor() as cur:
+            cur.execute(f"SELECT run_id, {RUN_SELECT} FROM rag.ingest_run WHERE status = 'ok' ORDER BY run_id DESC LIMIT 1")
+            ok = cur.fetchone()
+            cur.execute(f"SELECT run_id, {RUN_SELECT} FROM rag.ingest_run WHERE status = 'failed' AND run_id > %s "
+                        "ORDER BY run_id DESC LIMIT 1", (ok[0] if ok else 0,))
+            failed = cur.fetchone()
+        return (run_row(ok[1:]) if ok else None), (run_row(failed[1:]) if failed else None)
 
     def load(self):
         with self.cursor() as cur:

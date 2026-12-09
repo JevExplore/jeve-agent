@@ -2,15 +2,16 @@
 
     python -m app.ingest                 # 200명 전부 (내용이 같은 사람은 건너뜀)
     python -m app.ingest --only V0009    # 몇 명만
-    python -m app.ingest --dry-run       # 임베딩 없이 덩어리 수와 길이만
+    python -m app.ingest --dry-run       # 임베딩과 저장 없이 바뀔 사람, 삭제될 사람 수와 덩어리 길이만
 """
 import argparse
+import hashlib
 import json
 import re
 import statistics
 import time
 
-from .chunks import content_hash, person_chunks
+from .chunks import CHUNK_VERSION, content_hash, person_chunks
 from .config import AS_OF, EMBED_DIM, EMBED_MODEL, RAW_DIR
 from .openai_client import USAGE, embed
 from .store import open_store
@@ -41,34 +42,65 @@ def prepare_profile(path):
     chunks = person_chunks(profile)
     digest = content_hash({
         "profile": profile, "chunks": chunks, "as_of": AS_OF,
-        "embed_model": EMBED_MODEL, "embed_dim": EMBED_DIM,
+        "embed_model": EMBED_MODEL, "embed_dim": EMBED_DIM, "chunk_version": CHUNK_VERSION,
     })
     return chunks, digest
 
 
+def source_hash(files):
+    """원천 파일 이름과 내용 해시를 묶은 값. 같은 원천이면 몇 명을 적재했든 같다."""
+    digest = hashlib.sha256()
+    for path in files:
+        digest.update(f"{path.name}:{hashlib.sha256(path.read_bytes()).hexdigest()}\n".encode())
+    return digest.hexdigest()
+
+
 def ingest(store, only=None, dry_run=False, log=print):
-    files = sorted(RAW_DIR.glob("V*.json"))
-    if only:
-        selected = set(only)
-        files = [f for f in files if f.stem in selected]
-    done = skipped = 0
-    sizes, started = [], time.perf_counter()
-    # 원천 오류는 임베딩과 저장을 시작하기 전에 발견한다.
-    prepared = [(path, *prepare_profile(path)) for path in files]
-    for path, chunks, digest in prepared:
-        sizes += [len(c["text"]) for c in chunks]
-        if dry_run:
-            done += 1
-            continue
-        if store.content_hash(path.stem) == digest:
-            skipped += 1
-            continue
-        vectors = embed([c["text"] for c in chunks])
-        store.replace_person(path.stem, path.name, digest, chunks, vectors, EMBED_MODEL)
-        done += 1
-    log(f"사람 {done}명 적재, {skipped}명 그대로, 덩어리 {len(sizes)}개 (글자 중앙 {statistics.median(sizes) if sizes else 0:.0f}, "
+    """원천 검증 → 바뀐 사람만 임베딩 → 한 번에 반영(원천에서 사라진 사람 삭제 포함) → 적재 기록.
+    임베딩까지 끝난 뒤에 저장소를 바꾸므로 중간에 실패해도 이전 적재가 그대로 남고, 실패는 기록만 한다.
+    --only(부분 적재)는 사람을 삭제하지 않는다."""
+    run = dict(status="failed", scope="partial" if only else "full", as_of=AS_OF, embed_model=EMBED_MODEL,
+               embed_dim=EMBED_DIM, chunk_version=CHUNK_VERSION)
+    try:
+        files = sorted(RAW_DIR.glob("V*.json"))
+        if not files:   # 빈 원천으로 전체 적재하면 적재된 사람이 전부 삭제됨
+            raise ValueError("원천 프로필이 없습니다. 원천 동기화를 확인하세요.")
+        run["source_hash"] = source_hash(files)
+        available = {f.stem for f in files}
+        if only:
+            selected = set(only)
+            if selected - available:
+                raise ValueError("only에 원천에 없는 인물 ID가 있습니다.")
+            files = [f for f in files if f.stem in selected]
+        sizes, started = [], time.perf_counter()
+        # 원천 오류는 임베딩과 저장을 시작하기 전에 발견한다.
+        prepared = [(path, *prepare_profile(path)) for path in files]
+        stored = store.person_hashes()
+        changed = []
+        for path, chunks, digest in prepared:
+            sizes += [len(c["text"]) for c in chunks]
+            if stored.get(path.stem) != digest:
+                changed.append((path, chunks, digest))
+        removed = sorted(set(stored) - available) if not only else []
+        if not dry_run:
+            updates = []
+            for path, chunks, digest in changed:
+                updates.append((path.stem, path.name, digest, chunks, embed([c["text"] for c in chunks]), EMBED_MODEL))
+            run.update(status="ok", updated=len(changed), skipped=len(prepared) - len(changed), removed=len(removed))
+            store.apply_ingest(updates, removed, run)
+    except Exception as error:
+        if not dry_run:
+            run.update(error=f"{type(error).__name__}: {error}"[:500])
+            try:
+                store.record_run(run)
+            except Exception:   # 기록하지 못해도 원래 오류를 먼저 알린다
+                pass
+        raise
+    done, skipped = len(changed), len(prepared) - len(changed)
+    log(f"사람 {done}명 적재, {skipped}명 그대로, {len(removed)}명 삭제{' (dry-run)' if dry_run else ''}, "
+        f"덩어리 {len(sizes)}개 (글자 중앙 {statistics.median(sizes) if sizes else 0:.0f}, "
         f"최대 {max(sizes) if sizes else 0}), {time.perf_counter() - started:.1f}초, 임베딩 토큰 {USAGE['embed_tokens']}")
-    return dict(people=done, skipped=skipped, chunks=len(sizes))
+    return dict(people=done, skipped=skipped, removed=len(removed), chunks=len(sizes), source_hash=run["source_hash"])
 
 
 def main():
