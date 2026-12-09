@@ -128,6 +128,32 @@ class GenerationTest(unittest.TestCase):
         self.assertEqual(result["people"][0]["evidence_rows"], ["V0001-001"])
         self.assertEqual(searcher.data_version["data_hash"], "new")   # 다음 요청부터 새 세대
 
+    def test_load_reads_chunks_and_run_from_the_same_run(self):
+        def run(number):
+            return dict(status="ok", scope="full", source_hash="s", data_hash=f"d{number}", as_of="20261201", embed_model="m",
+                        embed_dim=3, chunk_version="1", finished_at="t", run_id=number)
+        store = Mock()
+        committed = {"run": 5}   # 저장소에 마지막으로 끝난 적재 번호
+        store.latest_run_id.side_effect = lambda: committed["run"]
+        store.runs.side_effect = lambda: (run(committed["run"]), None)
+
+        def load():
+            chunks = person_chunks(profile(f"V000{committed['run'] - 4}"))   # 5 → V0001, 6 → V0002
+            if committed["run"] == 5:
+                committed["run"] = 6   # 글을 읽은 직후 다른 연결이 새 적재를 커밋
+            return chunks
+        store.load.side_effect = load
+        searcher = Searcher(store)
+        self.assertEqual(searcher.data_version["data_hash"], "d6")
+        self.assertEqual({c["person_id"] for c in searcher.chunks}, {"V0002"})   # 옛 글에 새 번호가 붙지 않음
+        self.assertEqual(store.load.call_count, 2)
+
+        committed["run"] = 7   # 읽을 때마다 바뀌면 포기
+        store.load.side_effect = lambda: (committed.update(run=committed["run"] + 1), person_chunks(profile("V0001")))[1]
+        with self.assertRaises(GenerationChanged):
+            searcher.reload()
+        self.assertEqual(searcher.data_version["data_hash"], "d6")   # 실패해도 쓰던 세대는 그대로
+
     def test_search_fails_when_the_store_changed_after_the_generation_was_loaded(self):
         run = dict(status="ok", scope="full", source_hash="s", data_hash="d", as_of="20261201", embed_model="m",
                    embed_dim=3, chunk_version="1", finished_at="t", run_id=5)

@@ -55,8 +55,12 @@ def health(warm: bool = False, x_internal_token: str = Header(default="")):
         if rerank.available():
             rerank.model()
     # data: 마지막으로 끝난 적재의 버전, last_failure: 그 뒤에 실패한 적재 (없으면 null)
+    # 다른 곳에서 적재가 끝났으면 먼저 따라가고, 버전·건수·실패 기록은 한 세대에서 한꺼번에 읽는다 (DB 건수를 따로 세지 않음)
+    searcher.reload_if_changed()
+    gen = searcher.generation
     return dict(status="ok", as_of=AS_OF, llm=LLM_MODEL, embedding=EMBED_MODEL, rerank_default=RERANK, rerank_available=rerank.available(),
-                reranker=RERANK_MODEL, data=searcher.data_version, last_failure=failure_summary(searcher.failed_run), **store.counts())
+                reranker=RERANK_MODEL, data=gen.data_version, last_failure=failure_summary(gen.failed_run),
+                people=len(gen.by_person), chunks=len(gen.chunks))
 
 
 @app.post("/rag/search", dependencies=[Depends(check_token)])

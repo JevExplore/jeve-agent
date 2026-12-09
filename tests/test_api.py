@@ -76,6 +76,28 @@ class ApiHealthTest(unittest.TestCase):
         self.assertIsNone(after["last_failure"])
         self.assertEqual((after["data"]["scope"], after["people"]), ("full", 1))
 
+    def test_health_reports_version_and_counts_of_one_latest_generation(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        raw = Path(temp.name)
+        embed = lambda texts: np.ones((len(texts), EMBED_DIM), dtype=np.float32)
+        for person_id in ("V0001", "V0002"):
+            (raw / f"{person_id}.json").write_text(json.dumps({"person_id": person_id, "project": []}), encoding="utf-8")
+        db = raw / "health.sqlite"
+        serving, other = Store(db), Store(db)   # 이 서버와 별도 프로세스(CLI)의 연결
+        self.addCleanup(serving.db.close)
+        self.addCleanup(other.db.close)
+        with patch.object(ingest, "RAW_DIR", raw), patch.object(ingest, "embed", side_effect=embed):
+            ingest.ingest(serving, only=["V0001"], log=lambda *_: None)
+            with patch.object(self.service, "store", serving), patch.object(self.service, "searcher", search.Searcher(serving)):
+                first = self.client.get("/health").json()
+                ingest.ingest(other, log=lambda *_: None)   # 다른 연결이 전체 적재를 끝냄
+                second = self.client.get("/health").json()
+        self.assertEqual(first["people"], 1)
+        self.assertEqual(second["people"], 2)
+        self.assertEqual(second["data"]["scope"], "full")   # 건수만 새 값이고 버전은 옛 값인 상태가 없음
+        self.assertEqual(second["chunks"], len(search.Searcher(other).chunks))
+
     def test_search_during_a_generation_switch_returns_503(self):
         with patch.object(self.service.searcher, "search", side_effect=search.GenerationChanged("검색 중에 적재가 바뀌었습니다.")):
             response = self.client.post("/rag/search", headers={"X-Internal-Token": "synthetic-test-token"},

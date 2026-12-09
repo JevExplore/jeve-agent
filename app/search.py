@@ -59,6 +59,9 @@ def failure_summary(run):
                 error_type=(run.get("error") or "").partition(":")[0] or None)
 
 
+LOAD_ATTEMPTS = 3   # 불러오는 도중 적재가 끝나면 다시 읽는 횟수
+
+
 class Generation:
     """한 번 불러온 적재 세대. 만든 뒤에는 바꾸지 않아서, 검색 하나가 이것을 잡고 있으면 도중에 reload가 끼어도 글·색인·버전이 같다."""
 
@@ -87,15 +90,22 @@ class Searcher:
     run_id = property(lambda self: self._gen.run_id)
     data_version = property(lambda self: self._gen.data_version)
     failed_run = property(lambda self: self._gen.failed_run)
+    generation = property(lambda self: self._gen)   # 한 번 읽어 두고 쓰면 버전·건수·실패 기록이 같은 세대에서 나온다
 
     def reload(self):
         with self.swap:
             self._load()
 
     def _load(self):
-        chunks = self.store.load()
-        run, failed_run = self.store.runs()
-        self._gen = Generation(chunks, run, failed_run)
+        """글과 적재 기록을 같은 적재 번호에서 읽는다. 읽는 동안 다른 곳이 적재를 끝내면 번호가 달라지니 처음부터 다시 읽는다."""
+        for _ in range(LOAD_ATTEMPTS):
+            before = self.store.latest_run_id()
+            chunks = self.store.load()
+            run, failed_run = self.store.runs()
+            if before == (run or {}).get("run_id") == self.store.latest_run_id():
+                self._gen = Generation(chunks, run, failed_run)
+                return
+        raise GenerationChanged("적재가 계속 바뀌어 데이터를 읽지 못했습니다. 잠시 뒤 다시 시도하세요.")
 
     def reload_if_changed(self):
         """다른 곳(CLI 적재, 다른 서버)에서 저장소가 바뀌었으면 새 세대를 불러온다. 바뀌지 않았으면 아무것도 안 함."""
