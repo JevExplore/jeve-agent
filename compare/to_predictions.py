@@ -5,6 +5,7 @@
 
 - 우리 방식: status ready면 people의 person_id (Text2Cypher 사람 표 응답 shape={type: table, kind: person}에서 people이 비었으면 rows의 person_id), end(되묻기, 안내)면 빈 답("답 없음")으로 채점
 - 현업 방식: people의 person_id와 evidence_rows, uncertain, count
+- RAG 응답의 data_version(적재 원천 해시·모델·기준일)이 질문마다 다르면 실험 중 재적재로 보고 멈춘다 (meta.json의 questions_sha256, services에 실행 시작 때 두 서비스 상태가 남음)
 - 시간 초과, HTTP 오류, 형식이 다른 응답은 빈 답으로 바꾸지 않고 멈춘다 (정답이 빈 목록인 질문이 맞은 것으로 채점되지 않게).
   실패한 질문만 같은 서비스 주소에서 다시 돌린 폴더를 뒤에 붙이면 문항마다 처음 확인한 유효 응답을 사용한다.
 - 첫 폴더 meta.json의 질문 목록(ID와 문장)이 기준이다. 응답이 없는 질문, 문장이 다른 질문(다른 질문 파일로 돌린 응답)이 있어도 멈춘다
@@ -60,6 +61,11 @@ def rag(r):
                 count=res.get("count") if res.get("count") is not None else len(people))
 
 
+def data_versions(responses):
+    """RAG 응답에 붙은 적재 버전의 종류. 한 실험에서 둘 이상이면 중간에 재적재된 것이다."""
+    return {json.dumps(r["response"].get("data_version"), sort_keys=True) for r in responses.values()}
+
+
 def main():
     folders = [Path(a) for a in sys.argv[1:]]
     if not folders:
@@ -99,6 +105,8 @@ def main():
         if bad:
             failed[name] = bad
             continue
+        if name == "rag" and len(data_versions(responses)) > 1:
+            sys.exit("RAG 응답의 데이터 버전이 섞여 있다. 실험 중에 재적재되었으니 처음부터 다시 돌린다")
         predictions[name] = [convert(responses[i]) for i in expected]
 
     if failed:

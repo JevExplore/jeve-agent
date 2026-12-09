@@ -47,6 +47,23 @@ class ComparePredictionsTest(unittest.TestCase):
         self.assertEqual(old.read_text(), "previous agent predictions")
         self.assertFalse((self.original / "rag_predictions.jsonl").exists())
 
+    def test_rag_responses_from_different_data_versions_stop_the_conversion(self):
+        questions = {"R01": "테스트", "R02": "둘째"}
+        (self.original / "meta.json").write_text(json.dumps({"questions_by_id": questions, "targets": {"rag": self.targets["rag"]}}))
+        for version in ("v1", "v2"):
+            lines = [json.dumps({"id": qid, "question": text, "status": 200,
+                                 "response": {"people": [], "data_version": {"source_hash": version if qid == "R02" else "v1"}}})
+                     for qid, text in questions.items()]
+            (self.original / "rag_responses.jsonl").write_text("\n".join(lines) + "\n")
+            if version == "v1":
+                self.convert(self.original)   # 한 버전이면 변환됨
+                self.assertTrue((self.original / "rag_predictions.jsonl").exists())
+                (self.original / "rag_predictions.jsonl").unlink()
+            else:
+                with self.assertRaisesRegex(SystemExit, "데이터 버전"):
+                    self.convert(self.original)
+                self.assertFalse((self.original / "rag_predictions.jsonl").exists())
+
     def test_different_retry_endpoint_cannot_replace_a_prediction(self):
         self.write_response(self.original, "agent", 200, {"status": "end"})
         self.write_response(self.original, "rag", 503, {})
