@@ -76,7 +76,7 @@ curl -sS http://jeve-rag:8100/health
 
 ## 검색 비교 실행기 (`compare/`)
 
-인프라 담당은 [`compare/인프라_실행안내.md`](compare/인프라_실행안내.md)대로 돌리면 된다. 결과와 해석은 [`lab-HybridRAG`](https://github.com/JevExplore/jeve-agent/tree/lab-HybridRAG) 브랜치에 정리한다.
+실행 절차는 아래와 [`compare/README.md`](compare/README.md) "실행 가이드"에 있다. 결과와 해석은 [`lab-HybridRAG`](https://github.com/JevExplore/jeve-agent/tree/lab-HybridRAG) 브랜치에 정리한다.
 
 `compare/`에 우리 검색 방식(검색 에이전트)과 현업 검색 방식(`jeve-rag`)을 같은 질문 40개(검증셋, L1~L6)로 부르는 실행기와 질문을 둠. 질문은 `compare/질문_생성양식.md` 규칙대로 만들었고, 정답과 채점기는 정규화 파트 로컬에만 있음. 실행 방법은 [compare/README.md](compare/README.md)
 
