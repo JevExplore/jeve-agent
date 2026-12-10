@@ -1,15 +1,33 @@
-# jeve-agent (`jeve-rag`)
+# jeve-agent
 
-현업 검색 방식(Hybrid RAG) 비교 서비스 `jeve-rag`를 배포하는 저장소. 관련 작업은 `JevExplore/jeve-jev#83`에서 관리함.
+JevE의 **실험 저장소**. 우리 방식(Jev 정규화 + GraphDB 지식 그래프)을 고를 때 "다른 방법이면 안 되나?"를 같은 데이터와 같은 조건으로 직접 비교해 본 기록을 모은다.
 
-## 저장소 이름을 `jeve-agent`로 유지하는 이유
+- **`main`**: 실험을 돌리는 데 필요한 코드. 현업 검색 방식 비교 서비스 `jeve-rag`(배포)와 비교 실행기 `compare/`가 있다. 인프라 담당은 이 브랜치로 실험을 돌린다
+- **`lab-<이름>` 브랜치**: 실험 하나의 결과와 보고서, 그림. 브랜치 맨 위 `README.md`가 그 실험의 설명서다. main에 머지하지 않는다
+
+## 실험 목록
+
+| 실험 | 왜 했나 | 결론 | 들어가기 |
+|---|---|---|---|
+| **정규화 판정기 비교** (Jev 대 OpenAI Structured Outputs) | 이력 정규화에서 애매한 값을 판정하는 Jev를 범용 LLM의 구조화 출력(gpt-6-luna)으로 바꿔도 되는지. 정확도만이 아니라 사람이 볼 검토 카드 수, 속도, 비용, 돌릴 때마다 결과가 흔들리는 정도까지 봄 | 잘 다듬은 구조화 출력도 오류는 Jev와 비슷하지만(회당 1.3건 대 1.0건) 카드 수가 크게 흔들리고(±65장 대 ±5장) 행당 3.7배 느림. **판정기는 Jev 유지** | [`lab-StructuredOutput`](https://github.com/JevExplore/jeve-agent/tree/lab-StructuredOutput) |
+| **검색 방식 비교** (정규화 + GraphDB 대 Hybrid RAG) | 정규화해서 그래프를 만드는 수고를 들일 만한지. 현업에서 쓰는 방식(BM25와 벡터로 후보를 고르고 LLM이 한 명씩 판정)을 멘토 자문대로 구현해 같은 인프라에서 같은 질문으로 비교 | 12-08 36문항 3회: F1 0.950 대 0.735, 완전 일치 84.3% 대 24.1%, 응답 시간 중앙값 2.1초 대 13.6초. **40문항으로 다시 돌릴 예정** (검색 에이전트 분해 프롬프트 수정 반영) | [`lab-HybridRAG`](https://github.com/JevExplore/jeve-agent/tree/lab-HybridRAG) |
+
+두 실험 모두 오타가 섞인 같은 원천(`d_raw`, 200명)을 쓰고, 3회 돌려 평균과 흔들림을 본다.
+
+---
+
+## `jeve-rag` 서비스 (main)
+
+현업 검색 방식(Hybrid RAG) 비교 서비스 `jeve-rag`를 배포한다. 관련 작업은 `JevExplore/jeve-jev#83`에서 관리함.
+
+### 저장소 이름을 `jeve-agent`로 유지하는 이유
 
 - EKS 배포용 GitHub OIDC 신뢰 정책이 사전에 등록된 6개 저장소의 `main` 브랜치에만 허용됨
 - 저장소 이름을 `jeve-rag`로 바꾸거나 새 저장소를 만들면 OIDC subject가 달라져 배포 권한을 받을 수 없음
 - 일회성 비교용 배포라 저장소 이름은 `jeve-agent`를 유지하고, 쿠버네티스 리소스(Deployment, Service, ConfigMap) 이름만 `jeve-rag`로 둠
 - 클러스터 내부 호출 주소는 `http://jeve-rag:8100`
 
-## 코드 및 배포 구조
+### 코드 및 배포 구조
 
 - 서비스 코드는 `app/`, 이미지는 루트 `Dockerfile`. 정규화 파트 로컬 `rag_baseline`에서 옮겨 옴
 - `Dockerfile`은 숫자 UID(`USER 10001:10001`)로 둠. `runAsNonRoot: true`라 `USER app`처럼 이름만 두면 kubelet이 비루트 여부를 확인하지 못해 컨테이너 시작을 거부함
@@ -19,14 +37,14 @@
 - 컨테이너 시작 시 `initContainer`(`fetch-raw`)가 S3 `n_data/n_raw/` 원천 파일만 `/data/n_raw`에 동기화하고 (경로 이름은 n_raw지만 jeve-jev와 같은 곳이고 내용은 오타 판 d_raw), 앱 컨테이너는 읽기 전용으로 마운트함
 - 팀 CPU limits 쿼터(8코어) 여유를 맞추기 위해 `replicas: 1`, `strategy: Recreate`, `requests: 200m / 512Mi`, `limits: 500m / 1Gi`로 설정함
 
-## 배포 전 필요한 설정
+### 배포 전 필요한 설정
 
 1. GitHub 저장소 변수(Settings -> Variables -> Actions): `AWS_ROLE_ARN`
 2. EKS(`p2-3`) 기존 리소스: `s3-access` ServiceAccount, `s3-config` ConfigMap, `app-secrets` Secret(`OPENAI_API_KEY`, `INTERNAL_API_TOKEN`)
 3. EKS(`p2-3`) 신규 Secret: `rag-rds`(`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE=require`)
 4. RDS: `rag` 스키마 및 전용 계정(`p23_rag_app`, `CONNECTION LIMIT 5`, `search_path = rag, public`)
 
-## 서비스 구성
+### 서비스 구성
 
 | 단계 | 내용 |
 |---|---|
@@ -56,7 +74,9 @@ curl -sS http://jeve-rag:8100/health
 
 로컬 실행은 `.env.example`을 `.env`로 복사해 채우고 `uvicorn app.main:app --port 8100`. `RAG_STORE_BACKEND`를 비우면 로컬 SQLite(`output/rag.sqlite`)를 씀
 
-## 검색 비교
+## 검색 비교 실행기 (`compare/`)
+
+인프라 담당은 [`compare/인프라_실행안내.md`](compare/인프라_실행안내.md)대로 돌리면 된다. 결과와 해석은 [`lab-HybridRAG`](https://github.com/JevExplore/jeve-agent/tree/lab-HybridRAG) 브랜치에 정리한다.
 
 `compare/`에 우리 검색 방식(검색 에이전트)과 현업 검색 방식(`jeve-rag`)을 같은 질문 40개(검증셋, L1~L6)로 부르는 실행기와 질문을 둠. 질문은 `compare/질문_생성양식.md` 규칙대로 만들었고, 정답과 채점기는 정규화 파트 로컬에만 있음. 실행 방법은 [compare/README.md](compare/README.md)
 
