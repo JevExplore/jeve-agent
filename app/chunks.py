@@ -11,6 +11,8 @@ import re
 from .config import AS_OF, MAX_CHUNK_CHARS
 
 PERIOD = re.compile(r"(\d{8})\s*-\s*(\d{8})")
+# 덩어리를 나누는 규칙을 바꾸면 올린다. 적재 키에 들어가서 같은 원천이어도 다시 적재된다
+CHUNK_VERSION = "1"
 
 
 def years_before(date8, years):

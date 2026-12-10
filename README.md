@@ -8,6 +8,8 @@
 
 ---
 
+> **12-10 갱신 예정**: 검증셋을 40문항(L1~L6, 36문항에 넓은 말 질문 4개 R37~R40을 L5로 추가)으로 바꿨고, 검색 에이전트 분해 프롬프트도 12-09에 바뀌어 같은 인프라에서 3회 다시 돌린다. 아래 숫자는 12-08에 돌린 36문항 결과이며, 재실행 뒤 이 README와 `lab-HybridRAG/` 결과를 40문항 기준으로 바꾼다.
+
 ## 결과 (36문항 L1~L6, 3회 평균)
 
 ![구조도](lab-HybridRAG/images/00_구조도.png)
@@ -80,7 +82,7 @@
 | [`lab-HybridRAG/results/numbers.json`](lab-HybridRAG/results/numbers.json) | 보고서·차트에 사용한 36문항 집계 수치 (익명화) |
 | [`lab-HybridRAG/results/runs.json`](lab-HybridRAG/results/runs.json) | 3회 연속 실행별 F1, 완전일치, 응답시간, 토큰·비용 요약 |
 | [`lab-HybridRAG/scripts/make_charts.py`](lab-HybridRAG/scripts/make_charts.py) | 발표 그림 4장 생성 스크립트 (headless Chrome SVG → PNG) |
-| [`compare/`](compare/) | 공정 비교 실행기(`run.py`), 변환기(`to_predictions.py`), 36문항 질문 파일(`questions_only.jsonl`) |
+| [`compare/`](compare/) | 공정 비교 실행기(`run.py`), 변환기(`to_predictions.py`), 40문항 질문 파일(`questions_only.jsonl`, 12-10), 인프라 담당용 실행 안내(`인프라_실행안내.md`) |
 
 실행 원본 응답(`agent_responses.jsonl`, `rag_responses.jsonl`)에는 예시 인물 이름이 들어 있어 올리지 않으며, 집계 수치(`numbers.json`, `runs.json`)만 둔다.
 

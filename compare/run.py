@@ -9,6 +9,7 @@
     환경 변수: INTERNAL_API_TOKEN (app-secrets), AGENT_URL, RAG_URL
 """
 import argparse
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 import json
@@ -62,6 +63,15 @@ def call(url, body, timeout):
     return status, round(seconds, 3), payload
 
 
+def service_health(base, timeout=10):
+    """실행 전에 두 서비스의 /health를 남긴다 (RAG는 적재 버전·기준일·모델이 들어 있음). 못 받으면 오류만 기록하고 계속한다."""
+    try:
+        with OPENER.open(urllib.request.Request(base + "/health"), timeout=timeout) as res:
+            return json.loads(res.read().decode())
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+        return {"error": type(error).__name__}
+
+
 def load_questions(path, only):
     with Path(path).open(encoding="utf-8") as source:
         questions = [json.loads(line) for line in source if line.strip()]
@@ -108,7 +118,10 @@ def main():
         parser.error("이 경로에 기존 비교 응답이 있습니다. 새 --out 경로를 지정하세요.")
     meta_path = out / "meta.json"
     times = {t: {} for t in targets}   # 질문 ID별 시간 (정상 응답만)
+    bases = {"agent": AGENT_URL, "rag": RAG_URL}
     meta = dict(started=time.strftime("%Y-%m-%d %H:%M:%S"), questions=args.questions, count=len(questions),
+                questions_sha256=hashlib.sha256(Path(args.questions).read_bytes()).hexdigest(),
+                services={t: service_health(bases[t]) for t in targets},
                 targets={t: TARGETS[t]("")[0] for t in targets}, warmup=args.warmup, token_set=bool(TOKEN), parallel=args.parallel,
                 questions_by_id={q["id"]: q["question"] for q in questions})
     # 첫 요청 전에 남긴다. 중간에 끊겨도 to_predictions.py가 어떤 질문이 빠졌는지 알 수 있게
