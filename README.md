@@ -40,8 +40,8 @@ JevE의 **실험 저장소**. 우리 방식(Jev 정규화 + GraphDB 지식 그�
 ### 배포 전 필요한 설정
 
 1. GitHub 저장소 변수(Settings -> Variables -> Actions): `AWS_ROLE_ARN`
-2. EKS(`p2-3`) 기존 리소스: `s3-access` ServiceAccount, `s3-config` ConfigMap, `app-secrets` Secret(`OPENAI_API_KEY`, `INTERNAL_API_TOKEN`)
-3. EKS(`p2-3`) 신규 Secret: `rag-rds`(`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE=require`)
+2. EKS(`p2-3`) 기존 리소스: `s3-access` ServiceAccount, `s3-config` ConfigMap, `app-secrets` Secret(`INTERNAL_API_TOKEN`)
+3. EKS(`p2-3`) 신규 Secret: `rag-openai`(`OPENAI_API_KEY`, 운영 키와 분리한 테스트용 키), `rag-rds`(`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE=require`)
 4. RDS: `rag` 스키마 및 전용 계정(`p23_rag_app`, `CONNECTION LIMIT 5`, `search_path = rag, public`)
 
 ### 서비스 구성

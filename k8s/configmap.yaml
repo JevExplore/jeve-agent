@@ -8,5 +8,5 @@ data:
   PORT: "8100"
   RAG_RAW_DIR: "/data/n_raw"
   DB_POOL_MAX: "5"
-  # 운영 OpenAI 키와 공유하므로 동시 호출 기본값을 8로 제한함
+  # 동시 호출 8. 키는 rag-openai로 분리했지만 12/08 비교와 조건을 같게 두려고 유지함
   RAG_WORKERS: "8"

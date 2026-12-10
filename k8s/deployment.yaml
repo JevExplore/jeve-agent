@@ -55,9 +55,10 @@ spec:
             - configMapRef: { name: jeve-rag-config }
             - secretRef: { name: rag-rds }
           env:
+            # 운영 키(app-secrets)와 분리한 테스트용 키
             - name: OPENAI_API_KEY
               valueFrom:
-                secretKeyRef: { name: app-secrets, key: OPENAI_API_KEY }
+                secretKeyRef: { name: rag-openai, key: OPENAI_API_KEY }
             - name: INTERNAL_API_TOKEN
               valueFrom:
                 secretKeyRef: { name: app-secrets, key: INTERNAL_API_TOKEN }
