@@ -421,6 +421,107 @@
     "rows": 1224,
     "changed": 120
    }
+  },
+  {
+   "cost_per_1k_rows": 0.2479442922480657,
+   "op_seconds_per_row": 1.213933981345044,
+   "label": "P (일반 프롬프팅)",
+   "prefix": "typo2-pp",
+   "runs": 3,
+   "threshold": 0.5,
+   "register": "off",
+   "schema": "none (prompt JSON, decision)",
+   "b_prompt": "plain",
+   "mean": {
+    "phase1": {
+     "rows": 3076,
+     "cards": 622,
+     "pending": 566.6666666666666,
+     "failed": 0,
+     "wrong_contract": 3.6666666666666665,
+     "wrong_tech": 0.3333333333333333,
+     "wrong_role": 6.333333333333333,
+     "missed_tech": 6.333333333333333,
+     "missed_role": 53.666666666666664,
+     "wrong": 10.333333333333334,
+     "missed": 60,
+     "errors": 70.33333333333333
+    },
+    "phase2": {
+     "rows": 1224,
+     "cards": 198.66666666666666,
+     "pending": 185,
+     "failed": 0,
+     "wrong_contract": 0,
+     "wrong_tech": 0,
+     "wrong_role": 1.6666666666666667,
+     "missed_tech": 1.3333333333333333,
+     "missed_role": 8,
+     "wrong": 1.6666666666666667,
+     "missed": 9.333333333333334,
+     "errors": 11
+    },
+    "total": {
+     "rows": 4300,
+     "cards": 820.6666666666666,
+     "pending": 751.6666666666666,
+     "failed": 0,
+     "wrong_contract": 3.6666666666666665,
+     "wrong_tech": 0.3333333333333333,
+     "wrong_role": 8,
+     "missed_tech": 7.666666666666667,
+     "missed_role": 61.666666666666664,
+     "wrong": 12,
+     "missed": 69.33333333333333,
+     "errors": 81.33333333333333
+    },
+    "cost_usd": 1.0661604566666825,
+    "input_tokens": 12191412.666666666,
+    "output_tokens": 274536,
+    "logical_calls": 8096.666666666667,
+    "seconds": 1900.732247540999
+   },
+   "spread": {
+    "cards": 11.590225767142472,
+    "errors": 2.8867513459481287
+   },
+   "sd": {
+    "errors": 2.8867513459481287,
+    "phase1_errors": 0.5773502691896257,
+    "phase2_errors": 2.6457513110645907,
+    "cards": 11.590225767142472,
+    "cost_per_1k_rows": 0.05997370545553328,
+    "op_seconds_per_row": 0.04441408970012925
+   },
+   "per_run_cost": [
+    1.3618306500000366,
+    0.8876655649999932,
+    0.9489851550000178
+   ],
+   "latency": "1,043 / 1,485 ms",
+   "per_run_cards": [
+    813,
+    834,
+    815
+   ],
+   "request_errors": [
+    {},
+    {},
+    {}
+   ],
+   "requests": [
+    8100,
+    8101,
+    8089
+   ],
+   "dictionary": {
+    "initial": "121",
+    "operation": "2"
+   },
+   "stability_phase2": {
+    "rows": 1224,
+    "changed": 49
+   }
   }
  ],
  "calibration": {

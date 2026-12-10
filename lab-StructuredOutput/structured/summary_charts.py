@@ -13,14 +13,14 @@ def render(name, svg, w, h):
                         f"--window-size={w},{h}", f"--screenshot={OUT / name}", f"file://{p}"], capture_output=True)
 
 # 1. 성능: 세 칸 작은 그림 (축 따로)
-judges = ["Jev", "A", "B", "C"]
-panels = [("잘못 들어간 오류", "회당, 낮을수록 좋음", [1.0, 93.3, 8.7, 1.3], lambda v: f"{v:.1f}건"),
-          ("행당 처리 시간", "운영 구간, 낮을수록 좋음", [0.33, 2.12, 1.21, 1.22], lambda v: f"{v:.2f}초"),
-          ("1,000행당 비용", "낮을수록 좋음", [0.29, 0.69, 0.31, 0.30], lambda v: f"${v:.2f}")]
-W, H = 1200, 330
+judges = ["P", "A", "B", "C", "Jev"]   # 일반 프롬프팅 → Structured Outputs A, B, C → Jev
+panels = [("잘못 들어간 오류", "회당, 낮을수록 좋음", [81.3, 93.3, 8.7, 1.3, 1.0], lambda v: f"{v:.1f}건"),
+          ("행당 처리 시간", "운영 구간, 낮을수록 좋음", [1.21, 2.12, 1.21, 1.22, 0.33], lambda v: f"{v:.2f}초"),
+          ("1,000행당 비용", "낮을수록 좋음", [0.25, 0.69, 0.31, 0.30, 0.29], lambda v: f"${v:.2f}")]
+W, H = 1200, 380
 pw, x0, top, bh, gap = 400, 50, 92, 34, 16
 s = [f"<svg width='{W}' height='{H}' xmlns='http://www.w3.org/2000/svg' style=\"{FONT}\">"]
-s.append(f"<text x='24' y='36' font-size='22' font-weight='700' fill='{T1}'>Jev는 C만큼 정확하고, 3.7배 빠르다</text>")
+s.append(f"<text x='24' y='36' font-size='22' font-weight='700' fill='{T1}'>일반 프롬프팅(P)은 Jev의 80배 틀린다. 다듬은 C가 Jev만큼 정확하고, Jev는 3.7배 빠르다</text>")
 for i, (title, sub, vals, fmt) in enumerate(panels):
     ox = 24 + i * pw
     s.append(f"<text x='{ox}' y='70' font-size='16' font-weight='600' fill='{T1}'>{title}</text>")
@@ -32,8 +32,8 @@ for i, (title, sub, vals, fmt) in enumerate(panels):
         s.append(f"<text x='{ox}' y='{y+bh/2+5}' font-size='15' font-weight='{700 if jn=='Jev' else 400}' fill='{T1}'>{jn}</text>")
         s.append(f"<rect x='{ox+x0}' y='{y}' width='{wbar}' height='{bh}' rx='4' fill='{BLUE if jn=='Jev' else GRAY}'/>")
         s.append(f"<text x='{ox+x0+wbar+8}' y='{y+bh/2+5}' font-size='15' font-weight='{700 if jn=='Jev' else 400}' fill='{T1}'>{fmt(v)}</text>")
-    s.append(f"<line x1='{ox+x0}' y1='{top+4}' x2='{ox+x0}' y2='{top+12+4*(bh+gap)-gap+6}' stroke='{T2}' stroke-width='1'/>")
-s.append(f"<text x='24' y='{H-12}' font-size='12' fill='{T2}'>오타 원문 4,300행, 판정기마다 3회 평균. A: Jev 구조 그대로, B: LLM용 구조, C: B + LLM용 지시문.</text>")
+    s.append(f"<line x1='{ox+x0}' y1='{top+4}' x2='{ox+x0}' y2='{top+12+len(judges)*(bh+gap)-gap+6}' stroke='{T2}' stroke-width='1'/>")
+s.append(f"<text x='24' y='{H-12}' font-size='12' fill='{T2}'>오타 원문 4,300행, 판정기마다 3회 평균. P: 일반 프롬프팅(모델이 확정/사람 확인을 고름), A: Jev 구조 그대로, B: LLM용 구조, C: B + LLM용 지시문.</text>")
 s.append("</svg>")
 render("01_성능.png", "".join(s), W, H)
 
