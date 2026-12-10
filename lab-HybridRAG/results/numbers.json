@@ -1,120 +1,230 @@
 {
-  "experiment_date": "2026-12-08",
-  "questions": 36,
+  "experiment_date": "2026-12-10",
+  "questions": 40,
   "runs": 3,
   "dataset": "d_raw (200 people, 2% adjacent-key typos)",
   "agent": {
-    "f1_mean": 0.9498,
-    "f1_sd": 0.016,
-    "precision_mean": 0.9554,
-    "precision_sd": 0.016,
-    "recall_mean": 0.9648,
-    "recall_sd": 0.016,
-    "exact_mean": 0.8426,
-    "exact_sd": 0.016,
-    "consistency_3runs": 0.9444,
+    "f1_mean": 0.9605,
+    "f1_sd": 0.0144,
+    "precision_mean": 0.9688,
+    "precision_sd": 0.0144,
+    "recall_mean": 0.9564,
+    "recall_sd": 0.0144,
+    "exact_mean": 0.8083,
+    "exact_sd": 0.0144,
+    "consistency_3runs": 0.975,
     "fp_questions": 1,
-    "fn_questions": 7,
-    "median_s_mean": 2.096,
-    "median_s_sd": 0.267,
-    "mean_s_mean": 2.742,
-    "p95_s_mean": 5.368,
+    "fn_questions": 8,
+    "median_s_mean": 2.613,
+    "median_s_sd": 0.758,
+    "mean_s_mean": 3.256,
+    "p95_s_mean": 6.527,
+    "median_s_pooled": 2.49,
     "model": "gpt-6-luna",
-    "avg_llm_calls": 1.1,
-    "estimated_cost_per_1k_usd": 1.3,
+    "avg_llm_calls": 1.07,
+    "estimated_cost_per_1k_usd": 1.7,
     "stage_seconds": {
       "prepare": 0.04,
-      "decompose": 1.86,
-      "normalize": 0.14,
-      "query": 0.5,
-      "evidence": 0.15,
-      "total": 2.69
+      "decompose": 2.17,
+      "normalize": 0.13,
+      "query": 0.42,
+      "evidence": 0.09,
+      "total": 3.23
+    },
+    "stage_accuracy": {
+      "responses": 120,
+      "decompose_ok": 115,
+      "normalized": 118,
+      "normalize_ok": 118,
+      "query_ok": 118,
+      "f1_when_decomposed_ok": 0.9886,
+      "exact_when_decomposed_ok": 0.8435,
+      "decompose_errors": [
+        [
+          "R14",
+          2
+        ],
+        [
+          "R36",
+          3
+        ]
+      ]
     },
     "cypher_paths": {
-      "rule_block_ratio": 0.889,
-      "rule_block_query_mean_s": 0.064,
-      "rule_block_query_median_s": 0.012,
-      "text2cypher_ratio": 0.102,
-      "text2cypher_query_mean_s": 4.052
+      "rule_block": 109,
+      "text2cypher": 9,
+      "rule_block_ratio": 0.924,
+      "rule_block_query_mean_s": 0.031,
+      "rule_block_query_median_s": 0.011,
+      "rule_block_total_mean_s": 2.76,
+      "text2cypher_ratio": 0.076,
+      "text2cypher_query_mean_s": 5.226,
+      "text2cypher_total_mean_s": 9.03,
+      "text2cypher_questions": [
+        "R33",
+        "R34",
+        "R35"
+      ]
     }
   },
   "rag": {
-    "f1_mean": 0.7353,
-    "f1_sd": 0.0041,
-    "precision_mean": 0.8305,
-    "precision_sd": 0.0024,
-    "recall_mean": 0.7102,
-    "recall_sd": 0.0071,
-    "exact_mean": 0.2407,
-    "exact_sd": 0.016,
-    "consistency_3runs": 0.5833,
-    "fp_questions": 13,
-    "fn_questions": 24,
-    "median_s_mean": 13.606,
-    "median_s_sd": 0.099,
-    "mean_s_mean": 13.43,
-    "p95_s_mean": 14.816,
+    "f1_mean": 0.6928,
+    "f1_sd": 0.0073,
+    "precision_mean": 0.7693,
+    "precision_sd": 0.0046,
+    "recall_mean": 0.6945,
+    "recall_sd": 0.0091,
+    "exact_mean": 0.2167,
+    "exact_sd": 0.0144,
+    "consistency_3runs": 0.575,
+    "fp_questions": 18,
+    "fn_questions": 29,
+    "median_s_mean": 14.916,
+    "median_s_sd": 0.121,
+    "mean_s_mean": 14.923,
+    "p95_s_mean": 16.881,
+    "median_s_pooled": 14.918,
     "model": "gpt-6-sol",
-    "avg_llm_calls": 58.6,
-    "avg_input_tokens": 108850,
-    "avg_output_tokens": 3149,
-    "estimated_cost_per_36_usd": 8.97,
-    "estimated_cost_per_1k_usd": 249.0,
+    "avg_llm_calls": 58.5,
+    "avg_input_tokens": 105292,
+    "avg_output_tokens": 3196,
+    "estimated_cost_per_run_usd": 9.7,
+    "estimated_cost_per_1k_usd": 243,
     "stage_seconds": {
-      "route": 1.5,
-      "retrieve": 0.29,
-      "judge_or_answer": 11.62,
-      "total": 13.41
+      "route": 1.61,
+      "retrieve": 0.31,
+      "judge_or_answer": 12.98,
+      "total": 14.91
     },
+    "route_ok": 120,
+    "responses": 120,
     "funnel_micro_recall": {
-      "candidates_60": 0.866,
-      "final": 0.744,
-      "judge_pass_rate": 0.858
+      "gold_total": 1602,
+      "in_candidates": 1409,
+      "final": 1165,
+      "candidates_60": 0.88,
+      "final_ratio": 0.727,
+      "judge_pass_rate": 0.827
     }
   },
   "per_level": {
     "L1": {
       "n": 6,
+      "agent_p": 1.0,
+      "agent_r": 0.9912,
       "agent_f1": 0.9955,
       "agent_exact": 0.8333,
-      "rag_f1": 0.7913,
+      "rag_p": 0.8759,
+      "rag_r": 0.8114,
+      "rag_f1": 0.8023,
       "rag_exact": 0.1667
     },
     "L2": {
       "n": 8,
-      "agent_f1": 0.9533,
-      "agent_exact": 0.8333,
-      "rag_f1": 0.8323,
+      "agent_p": 0.9167,
+      "agent_r": 0.9071,
+      "agent_f1": 0.9117,
+      "agent_exact": 0.7917,
+      "rag_p": 0.95,
+      "rag_r": 0.7434,
+      "rag_f1": 0.8208,
       "rag_exact": 0.3333
     },
     "L3": {
       "n": 8,
+      "agent_p": 1.0,
+      "agent_r": 1.0,
       "agent_f1": 1.0,
       "agent_exact": 1.0,
-      "rag_f1": 0.696,
+      "rag_p": 0.755,
+      "rag_r": 0.7299,
+      "rag_f1": 0.7065,
       "rag_exact": 0.25
     },
     "L4": {
       "n": 5,
-      "agent_f1": 0.9267,
-      "agent_exact": 0.7333,
-      "rag_f1": 0.5097,
+      "agent_p": 1.0,
+      "agent_r": 0.9871,
+      "agent_f1": 0.9933,
+      "agent_exact": 0.8,
+      "rag_p": 0.627,
+      "rag_r": 0.5582,
+      "rag_f1": 0.5663,
       "rag_exact": 0.0
     },
     "L5": {
-      "n": 5,
-      "agent_f1": 0.9697,
-      "agent_exact": 0.8,
-      "rag_f1": 0.9373,
-      "rag_exact": 0.4
+      "n": 9,
+      "agent_p": 1.0,
+      "agent_r": 0.9337,
+      "agent_f1": 0.9625,
+      "agent_exact": 0.6667,
+      "rag_p": 0.6444,
+      "rag_r": 0.7262,
+      "rag_f1": 0.6474,
+      "rag_exact": 0.2222
     },
     "L6": {
       "n": 4,
-      "agent_f1": 0.778,
+      "agent_p": 0.8542,
+      "agent_r": 0.9286,
+      "agent_f1": 0.8816,
       "agent_exact": 0.75,
-      "rag_f1": 0.5658,
+      "rag_p": 0.7356,
+      "rag_r": 0.449,
+      "rag_f1": 0.5054,
       "rag_exact": 0.25
     }
+  },
+  "broad_terms": {
+    "n": 4,
+    "agent_p": 1.0,
+    "agent_r": 0.9167,
+    "agent_f1": 0.9534,
+    "agent_exact": 0.5,
+    "rag_p": 0.2,
+    "rag_r": 0.5099,
+    "rag_f1": 0.2778,
+    "rag_exact": 0.0
+  },
+  "per_difficulty": {
+    "쉬움": {
+      "n": 7,
+      "agent_p": 1.0,
+      "agent_r": 0.9925,
+      "agent_f1": 0.9961,
+      "agent_exact": 0.8571,
+      "rag_p": 0.8937,
+      "rag_r": 0.8294,
+      "rag_f1": 0.826,
+      "rag_exact": 0.1429
+    },
+    "보통": {
+      "n": 21,
+      "agent_p": 1.0,
+      "agent_r": 0.9679,
+      "agent_f1": 0.982,
+      "agent_exact": 0.8095,
+      "rag_p": 0.7685,
+      "rag_r": 0.7437,
+      "rag_f1": 0.7221,
+      "rag_exact": 0.3175
+    },
+    "어려움": {
+      "n": 12,
+      "agent_p": 0.8958,
+      "agent_r": 0.9153,
+      "agent_f1": 0.9022,
+      "agent_exact": 0.7778,
+      "rag_p": 0.6983,
+      "rag_r": 0.5295,
+      "rag_f1": 0.5638,
+      "rag_exact": 0.0833
+    }
+  },
+  "wins": {
+    "agent": 29,
+    "rag": 1,
+    "tie": 10
   },
   "per_question": [
     {
@@ -129,7 +239,9 @@
       "agent_r": 1.0,
       "rag_f1": 0.878,
       "rag_p": 1.0,
-      "rag_r": 0.7826
+      "rag_r": 0.7826,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R02",
@@ -141,9 +253,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.7346,
-      "rag_p": 0.5828,
-      "rag_r": 1.0
+      "rag_f1": 0.7502,
+      "rag_p": 0.6005,
+      "rag_r": 1.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R03",
@@ -157,7 +271,9 @@
       "agent_r": 1.0,
       "rag_f1": 0.7879,
       "rag_p": 1.0,
-      "rag_r": 0.65
+      "rag_r": 0.65,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R04",
@@ -171,7 +287,9 @@
       "agent_r": 0.9474,
       "rag_f1": 0.7917,
       "rag_p": 0.6552,
-      "rag_r": 1.0
+      "rag_r": 1.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R05",
@@ -185,7 +303,9 @@
       "agent_r": 1.0,
       "rag_f1": 1.0,
       "rag_p": 1.0,
-      "rag_r": 1.0
+      "rag_r": 1.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R06",
@@ -197,9 +317,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.5556,
+      "rag_f1": 0.6062,
       "rag_p": 1.0,
-      "rag_r": 0.3846
+      "rag_r": 0.4359,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R07",
@@ -211,23 +333,27 @@
       "agent_f1": 0.96,
       "agent_p": 1.0,
       "agent_r": 0.9231,
-      "rag_f1": 0.8059,
+      "rag_f1": 0.6544,
       "rag_p": 1.0,
-      "rag_r": 0.6923
+      "rag_r": 0.4872,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R08",
       "level": "L2",
       "cell": "고객사 + 역할",
       "difficulty": "보통",
-      "question": "SK쉴더스 프로젝트에서 인프라 아키텍트 했던 사람",
+      "question": "SK쉴더스 프로젝트에서 TA 했던 사람",
       "gold_count": 8,
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.735,
+      "rag_f1": 0.8278,
       "rag_p": 1.0,
-      "rag_r": 0.5833
+      "rag_r": 0.7083,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R09",
@@ -241,7 +367,9 @@
       "agent_r": 1.0,
       "rag_f1": 1.0,
       "rag_p": 1.0,
-      "rag_r": 1.0
+      "rag_r": 1.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R10",
@@ -255,7 +383,9 @@
       "agent_r": 1.0,
       "rag_f1": 0.9375,
       "rag_p": 1.0,
-      "rag_r": 0.8824
+      "rag_r": 0.8824,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R11",
@@ -267,9 +397,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.7764,
-      "rag_p": 0.9583,
-      "rag_r": 0.6528
+      "rag_f1": 0.7692,
+      "rag_p": 1.0,
+      "rag_r": 0.625,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R12",
@@ -283,7 +415,9 @@
       "agent_r": 1.0,
       "rag_f1": 1.0,
       "rag_p": 1.0,
-      "rag_r": 1.0
+      "rag_r": 1.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R13",
@@ -295,9 +429,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.9885,
+      "rag_f1": 0.9487,
       "rag_p": 1.0,
-      "rag_r": 0.9778
+      "rag_r": 0.9111,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R14",
@@ -306,12 +442,14 @@
       "difficulty": "어려움",
       "question": "내년 1월에 잡힌 프로젝트 없는 사람 중에 PM 해 본 사람",
       "gold_count": 9,
-      "agent_f1": 0.6667,
-      "agent_p": 0.6667,
-      "agent_r": 0.6667,
-      "rag_f1": 0.4148,
-      "rag_p": 0.4815,
-      "rag_r": 0.3704
+      "agent_f1": 0.3333,
+      "agent_p": 0.3333,
+      "agent_r": 0.3333,
+      "rag_f1": 0.4286,
+      "rag_p": 0.6,
+      "rag_r": 0.3333,
+      "agent_same_3runs": false,
+      "rag_same_3runs": true
     },
     {
       "id": "R15",
@@ -325,7 +463,9 @@
       "agent_r": 1.0,
       "rag_f1": 1.0,
       "rag_p": 1.0,
-      "rag_r": 1.0
+      "rag_r": 1.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R16",
@@ -339,7 +479,9 @@
       "agent_r": 1.0,
       "rag_f1": 1.0,
       "rag_p": 1.0,
-      "rag_r": 1.0
+      "rag_r": 1.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R17",
@@ -351,9 +493,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.6349,
-      "rag_p": 0.8222,
-      "rag_r": 0.5185
+      "rag_f1": 0.6337,
+      "rag_p": 0.9333,
+      "rag_r": 0.4815,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R18",
@@ -365,9 +509,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.5,
-      "rag_p": 0.5,
-      "rag_r": 0.5
+      "rag_f1": 0.6127,
+      "rag_p": 0.5889,
+      "rag_r": 0.6667,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R19",
@@ -379,9 +525,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.7802,
-      "rag_p": 0.7698,
-      "rag_r": 0.7917
+      "rag_f1": 0.7776,
+      "rag_p": 0.7601,
+      "rag_r": 0.8021,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R20",
@@ -393,9 +541,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.4528,
-      "rag_p": 0.3266,
-      "rag_r": 0.7381
+      "rag_f1": 0.4444,
+      "rag_p": 0.3226,
+      "rag_r": 0.7143,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R21",
@@ -407,9 +557,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.3248,
-      "rag_p": 0.6111,
-      "rag_r": 0.2222
+      "rag_f1": 0.3333,
+      "rag_p": 0.6667,
+      "rag_r": 0.2222,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R22",
@@ -421,9 +573,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.875,
-      "rag_p": 0.7778,
-      "rag_r": 1.0
+      "rag_f1": 0.85,
+      "rag_p": 0.7685,
+      "rag_r": 0.9524,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R23",
@@ -437,7 +591,9 @@
       "agent_r": 1.0,
       "rag_f1": 0.9231,
       "rag_p": 0.8571,
-      "rag_r": 1.0
+      "rag_r": 1.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R24",
@@ -449,9 +605,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.0,
-      "rag_p": 0.0,
-      "rag_r": 0.0
+      "rag_f1": 0.2167,
+      "rag_p": 0.1667,
+      "rag_r": 0.3333,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R25",
@@ -463,9 +621,11 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.463,
-      "rag_p": 0.5556,
-      "rag_r": 0.4
+      "rag_f1": 0.3796,
+      "rag_p": 0.4444,
+      "rag_r": 0.3333,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R26",
@@ -474,12 +634,14 @@
       "difficulty": "어려움",
       "question": "자바 경력 합쳐서 5년 이샹인 사람",
       "gold_count": 7,
-      "agent_f1": 0.6667,
-      "agent_p": 0.6667,
-      "agent_r": 0.6667,
-      "rag_f1": 0.25,
-      "rag_p": 1.0,
-      "rag_r": 0.1429
+      "agent_f1": 1.0,
+      "agent_p": 1.0,
+      "agent_r": 1.0,
+      "rag_f1": 0.4,
+      "rag_p": 0.6667,
+      "rag_r": 0.2857,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R27",
@@ -493,7 +655,9 @@
       "agent_r": 0.9355,
       "rag_f1": 0.9123,
       "rag_p": 1.0,
-      "rag_r": 0.8387
+      "rag_r": 0.8387,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R28",
@@ -505,9 +669,11 @@
       "agent_f1": 0.8485,
       "agent_p": 1.0,
       "agent_r": 0.7368,
-      "rag_f1": 0.7955,
+      "rag_f1": 0.8245,
       "rag_p": 1.0,
-      "rag_r": 0.6667
+      "rag_r": 0.7018,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R29",
@@ -521,7 +687,9 @@
       "agent_r": 1.0,
       "rag_f1": 1.0,
       "rag_p": 1.0,
-      "rag_r": 1.0
+      "rag_r": 1.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R30",
@@ -535,7 +703,9 @@
       "agent_r": 1.0,
       "rag_f1": 0.9677,
       "rag_p": 1.0,
-      "rag_r": 0.9375
+      "rag_r": 0.9375,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R31",
@@ -549,7 +719,9 @@
       "agent_r": 1.0,
       "rag_f1": 0.9231,
       "rag_p": 1.0,
-      "rag_r": 0.8571
+      "rag_r": 0.8571,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R32",
@@ -563,7 +735,9 @@
       "agent_r": 1.0,
       "rag_f1": 1.0,
       "rag_p": 1.0,
-      "rag_r": 1.0
+      "rag_r": 1.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R33",
@@ -577,7 +751,9 @@
       "agent_r": 1.0,
       "rag_f1": 0.0,
       "rag_p": 0.0,
-      "rag_r": 0.0
+      "rag_r": 0.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R34",
@@ -591,7 +767,9 @@
       "agent_r": 1.0,
       "rag_f1": 1.0,
       "rag_p": 1.0,
-      "rag_r": 1.0
+      "rag_r": 1.0,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     },
     {
       "id": "R35",
@@ -603,23 +781,91 @@
       "agent_f1": 1.0,
       "agent_p": 1.0,
       "agent_r": 1.0,
-      "rag_f1": 0.8188,
-      "rag_p": 1.0,
-      "rag_r": 0.6933
+      "rag_f1": 0.7715,
+      "rag_p": 0.9423,
+      "rag_r": 0.6533,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
     },
     {
       "id": "R36",
       "level": "L6",
       "cell": "한 프로젝트 장기 투입",
       "difficulty": "어려움",
-      "question": "한 프로젝트에 2년 넘게 있었던 사람",
+      "question": "세스코 프로젝트 하나에 2년 넘게 있었던 사람",
       "gold_count": 7,
-      "agent_f1": 0.1121,
-      "agent_p": 0.06,
-      "agent_r": 0.8571,
-      "rag_f1": 0.4444,
+      "agent_f1": 0.5263,
+      "agent_p": 0.4167,
+      "agent_r": 0.7143,
+      "rag_f1": 0.25,
       "rag_p": 1.0,
-      "rag_r": 0.2857
+      "rag_r": 0.1429,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
+    },
+    {
+      "id": "R37",
+      "level": "L5",
+      "cell": "넓은 말 (클라우드 개발자, 수주한 고객사)",
+      "difficulty": "보통",
+      "question": "SK이노베이션 프로젝트를 수주 받아왔는데, 그쪽이랑 일해 본 클라우드 개발자 찾아줘",
+      "gold_count": 4,
+      "agent_f1": 0.8571,
+      "agent_p": 1.0,
+      "agent_r": 0.75,
+      "rag_f1": 0.0885,
+      "rag_p": 0.0538,
+      "rag_r": 0.25,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
+    },
+    {
+      "id": "R38",
+      "level": "L5",
+      "cell": "넓은 말 (백엔드, 앞으로 할 프로젝트)",
+      "difficulty": "보통",
+      "question": "KT 차세대 플랫폼 프로젝트를 하려는데, 백엔드 인재 검색해줘",
+      "gold_count": 10,
+      "agent_f1": 1.0,
+      "agent_p": 1.0,
+      "agent_r": 1.0,
+      "rag_f1": 0.1596,
+      "rag_p": 0.095,
+      "rag_r": 0.5,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
+    },
+    {
+      "id": "R39",
+      "level": "L5",
+      "cell": "넓은 말 (프론트엔드, 앞으로 할 프로젝트)",
+      "difficulty": "보통",
+      "question": "국민연금 앱 개편 프로젝트 들어갈 건데, 프론트엔드 맡을 만한 사람 있어?",
+      "gold_count": 12,
+      "agent_f1": 0.9565,
+      "agent_p": 1.0,
+      "agent_r": 0.9167,
+      "rag_f1": 0.3175,
+      "rag_p": 0.2345,
+      "rag_r": 0.5,
+      "agent_same_3runs": true,
+      "rag_same_3runs": false
+    },
+    {
+      "id": "R40",
+      "level": "L5",
+      "cell": "넓은 말 (AI, 조건 하나)",
+      "difficulty": "보통",
+      "question": "사내 챗봇 프로젝트를 하려는데, AI 쪽 해 본 사람 있어?",
+      "gold_count": 19,
+      "agent_f1": 1.0,
+      "agent_p": 1.0,
+      "agent_r": 1.0,
+      "rag_f1": 0.5455,
+      "rag_p": 0.4167,
+      "rag_r": 0.7895,
+      "agent_same_3runs": true,
+      "rag_same_3runs": true
     }
   ]
 }

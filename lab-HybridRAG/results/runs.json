@@ -1,86 +1,86 @@
 [
   {
     "run": "run1",
-    "started_utc": "2026-12-08 07:21:34",
-    "finished_utc": "2026-12-08 07:35:06",
-    "questions": 36,
+    "started_utc": "2026-12-10 07:20:42",
+    "finished_utc": "2026-12-10 07:33:22",
+    "questions": 40,
     "agent": {
-      "f1": 0.9683,
-      "exact_rate": 0.8611,
-      "n": 35,
+      "f1": 0.9772,
+      "exact_rate": 0.825,
+      "n": 39,
       "failed": 0,
-      "median": 2.403,
-      "p95": 5.198,
-      "mean": 2.832
+      "median": 3.487,
+      "p95": 7.079,
+      "mean": 3.973
     },
     "rag": {
-      "f1": 0.731,
-      "exact_rate": 0.25,
-      "n": 35,
+      "f1": 0.6931,
+      "exact_rate": 0.225,
+      "n": 39,
       "failed": 0,
-      "median": 13.505,
-      "p95": 14.609,
-      "mean": 13.304,
-      "llm_calls": 2110,
-      "input_tokens": 3925122,
-      "output_tokens": 113229,
-      "estimated_cost_usd": 8.983
+      "median": 14.856,
+      "p95": 17.066,
+      "mean": 15.202,
+      "llm_calls": 2344,
+      "input_tokens": 4200871,
+      "output_tokens": 128127,
+      "estimated_cost_usd": 9.683
     }
   },
   {
     "run": "run2",
-    "started_utc": "2026-12-08 07:35:07",
-    "finished_utc": "2026-12-08 07:48:40",
-    "questions": 36,
+    "started_utc": "2026-12-10 07:33:24",
+    "finished_utc": "2026-12-10 07:45:09",
+    "questions": 40,
     "agent": {
-      "f1": 0.9406,
-      "exact_rate": 0.8333,
-      "n": 35,
+      "f1": 0.9522,
+      "exact_rate": 0.8,
+      "n": 39,
       "failed": 0,
-      "median": 1.924,
-      "p95": 4.769,
-      "mean": 2.745
+      "median": 2.133,
+      "p95": 6.611,
+      "mean": 2.809
     },
     "rag": {
-      "f1": 0.736,
-      "exact_rate": 0.25,
-      "n": 35,
+      "f1": 0.6854,
+      "exact_rate": 0.2,
+      "n": 39,
       "failed": 0,
-      "median": 13.611,
-      "p95": 14.875,
-      "mean": 13.475,
-      "llm_calls": 2111,
-      "input_tokens": 3925001,
-      "output_tokens": 113191,
-      "estimated_cost_usd": 8.982
+      "median": 15.055,
+      "p95": 16.622,
+      "mean": 14.793,
+      "llm_calls": 2345,
+      "input_tokens": 4211366,
+      "output_tokens": 127988,
+      "estimated_cost_usd": 9.703
     }
   },
   {
     "run": "run3",
-    "started_utc": "2026-12-08 07:48:42",
-    "finished_utc": "2026-12-08 08:02:15",
-    "questions": 36,
+    "started_utc": "2026-12-10 07:45:10",
+    "finished_utc": "2026-12-10 07:57:02",
+    "questions": 40,
     "agent": {
-      "f1": 0.9406,
-      "exact_rate": 0.8333,
-      "n": 35,
+      "f1": 0.9522,
+      "exact_rate": 0.8,
+      "n": 39,
       "failed": 0,
-      "median": 1.961,
-      "p95": 6.136,
-      "mean": 2.648
+      "median": 2.218,
+      "p95": 5.891,
+      "mean": 2.987
     },
     "rag": {
-      "f1": 0.739,
-      "exact_rate": 0.2222,
-      "n": 35,
+      "f1": 0.6999,
+      "exact_rate": 0.225,
+      "n": 39,
       "failed": 0,
-      "median": 13.702,
-      "p95": 14.963,
-      "mean": 13.511,
-      "llm_calls": 2110,
-      "input_tokens": 3905680,
-      "output_tokens": 113632,
-      "estimated_cost_usd": 8.948
+      "median": 14.836,
+      "p95": 16.955,
+      "mean": 14.773,
+      "llm_calls": 2332,
+      "input_tokens": 4222852,
+      "output_tokens": 127350,
+      "estimated_cost_usd": 9.719
     }
   }
 ]
