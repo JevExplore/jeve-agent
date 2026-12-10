@@ -4,7 +4,7 @@
     python -m structured.final_report --typo --numbers     (보고서에 옮길 숫자를 JSON으로 출력)
 
 읽는 실행 (output/ 아래):
-- 본 비교 오타 원문 4,300행 × 3회: typo2-jev-r*, typo-a-r*, typo-b-r*, typo2-c-r*
+- 본 비교 오타 원문 4,300행 × 3회: typo2-pp-r*(P, 12-08), typo-a-r*, typo-b-r*, typo2-c-r*, typo2-jev-r*
   (typo-jev, typo-c는 Jev와 C의 앞 3회. 보고서 4절 끝에서 나중 3회와 나란히 비교한다)
 - 기준 보정 (깨끗한 원문 초기 구간 3,076행, 기준 0.5, 등록 끔): cal2-a, cal2-b, cal2-c. Jev는 full-jev의 초기 구간을 다시 센다
 - 깨끗한 원문 본 비교(full2-*)와 예비 실험은 structured_output/_보관/output_runs로 옮겼다. --typo 없이 돌리려면 full2-*를 output/으로 되돌린다
@@ -299,11 +299,14 @@ judges_numbers = []
 TYPO_PREFIX = {"Jev": "typo2-jev", "A": "typo-a", "B": "typo-b", "C": "typo2-c"}
 TYPO_JUDGES = tuple((label, TYPO_PREFIX[label[0] if label != "Jev" else "Jev"], cal) for label, _, cal in JUDGES)
 TYPO = False
+# P: 일반 프롬프팅(스키마, 확률 없이 모델이 확정/사람 확인을 고름). 기준을 고를 수 없어 보정 곡선에는 없고 본 비교(오타판)에만 있다
+P_JUDGE = ("P (일반 프롬프팅)", "typo2-pp", None)
+ORDER = "PABCJ"   # 표 순서: 일반 프롬프팅 → Structured Outputs A, B, C → Jev
 
 
 def collect(gold):
     judges_numbers.clear()
-    for label, prefix, _ in JUDGES:
+    for label, prefix, _ in JUDGES + ((P_JUDGE,) if TYPO else ()):
         if runs_of(OUT / prefix):
             judges_numbers.append(judge_numbers(label, prefix, gold))
     ready = [j for j in JUDGES if runs_of(OUT / j[1])]
@@ -350,26 +353,31 @@ def main(arguments):
 
     # ① 비교 방법
     who = [
-        ("Jev", "칸을 조각으로 잘라 조각마다 묻고, 구분이 깔끔하지 않은 칸은 한 표현씩 루프로 묻는다", "v2.2(기술, 역할), cp4(고객사, 프로젝트), 영어", "보기마다 Jev가 계산한 확률"),
+        *([("P", "B와 같음. 스키마 없이 지시문으로 JSON만 요청하고 보기 이름으로 답함", "흐름에 꼭 필요한 말만 쓴 짧은 지시 (맞춤 규칙 없음)",
+            "없음. 모델이 고른 것마다 '확정' 또는 '사람 확인'을 직접 적음")] if TYPO else []),
         ("A", "Jev와 같은 질문 구조", "Jev 지시문을 같은 뜻의 한국어로 옮김", "보기 번호 토큰의 로그 확률"),
         ("B", "칸 하나를 한 번에 묻고, 원문 표현마다 보기 번호 하나", "Jev 조각 질문의 규칙을 그대로 옮김", "항목마다 보기 번호 토큰의 로그 확률"),
         ("C", "B와 같음", "B + LLM에 맞춘 규칙 (B 초기 구간 오류를 보고 씀)", "B와 같음"),
+        ("Jev", "칸을 조각으로 잘라 조각마다 묻고, 구분이 깔끔하지 않은 칸은 한 표현씩 루프로 묻는다", "v2.2(기술, 역할), cp4(고객사, 프로젝트), 영어", "보기마다 Jev가 계산한 확률"),
     ]
     same = [
         ("데이터와 엔진", ("d_raw 4,300행(n_data 원문에 인접 키 오타를 칸마다 2% 넣음, 344칸)" if TYPO else "n_data 4,300행") + ", 마스터, 시작 사전 0.3.1, jev_loop 엔진(49aeeb5). 판정기만 바꾼다"),
         ("적재 순서", "2022년까지 시작한 3,076행은 사람별 과거순(초기 적재), 2023년부터 1,224행은 프로젝트 끝난 순서로 한 건씩(운영)"),
         ("판정 규칙", "보기 확률이 기준 이상이면 자동 확정, 아래면 카드. '해당 없음'은 기준 이상이면 버리고 아래면 카드. '목록에 없음', '판단 불가'는 카드"),
         ("User2 흉내", "카드마다 정답으로 답한다. 같은 표기에 같은 답이 두 번이면 사전에 넣고, 엇갈리면 막는다. 등록 금지 표기 목록은 같다"),
-        ("확정 기준", "숫자를 같게 두지 않고, 초기 구간에서 카드 수가 Jev(0.85)와 같아지는 기준을 판정기마다 골랐다"),
+        ("확정 기준", "숫자를 같게 두지 않고, 초기 구간에서 카드 수가 Jev(0.85)와 같아지는 기준을 판정기마다 골랐다"
+                    + (". P는 기준이 없다. 모델이 '확정'이라 적은 것만 자동 확정하고 사전 자동 등록은 껐다" if TYPO else "")),
         ("등록 기준", "초기 구간에서 틀린 등록이 0인 가장 낮은 값. Jev에 같은 규칙을 쓰면 0.95가 나온다"
                     + (". 오타판은 깨끗한 원문에서 고른 기준을 그대로 썼다" if TYPO else "")),
         *([("오타 표기", "판정기가 등록 기준 이상으로 고른 오타 표기는 그대로 사전에 들어간다. User2와 자주 나온 표기 정리는 오타 표기를 승인만 하고 사전에 넣지 않는다")] if TYPO else []),
         ("평가", "카드 없이 들어간 오류 = 틀린 확정 + 빠뜨린 항목(갈래 단위). 운영 구간은 기준과 지시문을 고를 때 보지 않았다"),
     ]
-    body = (section("판정기 넷", "OpenAI는 gpt-6-luna, 한국어, Structured Outputs(응답을 JSON 스키마로 강제, 보기 번호만 고름)",
+    body = (section("판정기 다섯" if TYPO else "판정기 넷", "OpenAI는 gpt-6-luna, 한국어. A, B, C는 Structured Outputs(응답을 JSON 스키마로 강제, 보기 번호만 고름)"
+                    + (", P는 일반 프롬프팅" if TYPO else ""),
                     table(["판정기", "질문 구조", "지시문", "판정에 쓰는 숫자"], who))
             + section("같게 둔 것", "판정기 말고는 모두 같다", table(["항목", "내용"], same)))
-    pages.append(("01_비교방법", page("① 비교를 어떻게 했나", "Jev와 OpenAI Structured Outputs를 같은 정규화 파이프라인에서 비교" + (" (오타 원문 d_raw)" if TYPO else ""), body), 1010 if TYPO else 960))
+    pages.append(("01_비교방법", page("① 비교를 어떻게 했나", ("일반 프롬프팅, OpenAI Structured Outputs, Jev를 같은 정규화 파이프라인에서 비교 (오타 원문 d_raw)" if TYPO
+                                                       else "Jev와 OpenAI Structured Outputs를 같은 정규화 파이프라인에서 비교"), body), 1080 if TYPO else 960))
 
     # ② 기준 고르기
     curves, picks = cal["curves"], cal["picks"]
@@ -395,11 +403,12 @@ def main(arguments):
 
     # ③ 본 비교
     rows, rows2 = [], []
-    for j in judges:
+    for j in sorted(judges, key=lambda j: ORDER.index(j["label"][0])):
         m = j["mean"]
         reg = "끔" if j["register"] == "off" else j["register"]
+        thr = "모델이 고름" if j["label"].startswith("P") else j["threshold"]
         d = j["sd"]
-        rows.append([j["label"], f"{j['threshold']} / {reg}", pm(m["total"]["errors"], d["errors"]),
+        rows.append([j["label"], f"{thr} / {reg}", pm(m["total"]["errors"], d["errors"]),
                      f"{fmt(m['total']['wrong'])} + {fmt(m['total']['missed'])}", pm(m["phase1"]["errors"], d["phase1_errors"]), pm(m["phase2"]["errors"], d["phase2_errors"]),
                      pm(m["total"]["cards"], d["cards"], "{:,.0f}"), pm(j["cost_per_1k_rows"], d["cost_per_1k_rows"], "{:.2f}"),
                      pm(j["op_seconds_per_row"], d["op_seconds_per_row"], "{:.2f}")])
@@ -411,7 +420,7 @@ def main(arguments):
                       "-" if not st else f"{st['changed']:,} / {st['rows']:,} ({st['changed'] / st['rows'] * 100:.1f}%)"])
     body = section("정확도와 사람 일 (4,300행 × 3회 평균)", "오류 = 카드 없이 들어간 것. 운영 구간(2023년부터 1,224행)은 기준과 지시문을 고를 때 보지 않은 데이터",
                    table(["판정기", "확정 / 등록 기준", "오류 합", "틀린 확정 + 빠뜨린 항목", "초기 구간", "운영 구간", "카드", "비용 (1,000행당)", "행 하나 처리 시간"],
-                         rows, numeric=(2, 4, 5, 6, 7, 8), picks=(0,)),
+                         rows, numeric=(2, 4, 5, 6, 7, 8), picks=(len(rows) - 1,)),
                    ["틀린 확정: 정답에 없는 코드로 확정. 빠뜨린 항목: 카드 없는 갈래에서 정답 기술, 역할 ID가 빠진 것(다른 코드로 바꿔 고른 것은 틀린 확정으로만 셈).",
                     "3회 평균, ± 뒤는 회차 사이 표준편차다."])
     body += section("비용, 속도, 사전, 일관성 (4,300행 × 3회)",
@@ -423,7 +432,7 @@ def main(arguments):
                      "OpenAI 비용(1,000행당)은 캐시 적중에 따라 회차마다 다르다(" + ", ".join(
                          f"{j['label'][0]} ${min(j['per_run_cost']) / 4.3:.2f}~${max(j['per_run_cost']) / 4.3:.2f}" for j in judges
                          if j["label"] != "Jev" and None not in j["per_run_cost"]) + "). 표는 3회 평균이다."])
-    pages.append(("03_본비교", page("③ 본 비교: Jev와 OpenAI A, B, C", "같은 적재 시뮬레이션에서 판정기만 바꿨다" + (" (오타 원문 d_raw, 기준은 깨끗한 원문에서 고른 값 그대로)" if TYPO else ""), body), 1000))
+    pages.append(("03_본비교", page("③ 본 비교: 일반 프롬프팅 P, Structured Outputs A, B, C, Jev" if TYPO else "③ 본 비교: Jev와 OpenAI A, B, C", "같은 적재 시뮬레이션에서 판정기만 바꿨다" + (" (오타 원문 d_raw, 기준은 깨끗한 원문에서 고른 값 그대로)" if TYPO else ""), body), 1130 if TYPO else 1000))
 
     for name, content, height in pages:
         render(target, name, content, height)

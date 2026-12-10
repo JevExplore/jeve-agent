@@ -84,6 +84,10 @@ CHOICE_PROMPTS = ("v4", "v5")
 
 
 def instructions_for(noun, version="v1"):
+    if version == "plain":   # P: 흐름에 꼭 필요한 말만 (맞춤 규칙 없음)
+        return (f"사람이 이력서에 적은 {noun} 칸이다. 원문에 적힌 표현을 하나씩 나눠 items에 적고, 표현마다 보기 목록에서 맞는 보기를 "
+                f"하나 고른다. state.이미_고른_{noun}은 이미 정해진 것이니 다시 적지 않는다. text에는 원문 표현을, choice에는 보기 이름을 적는다. "
+                "맞는 보기가 없으면 '해당 없음', '목록에 없음', '판단 불가' 중 하나를 고른다.")
     if version == "v4":
         return INSTRUCTIONS_V4.format(noun=noun) + (prompts_ko.ROLE_PIECE_EXTRA if noun == "수행역할" else "")
     if version == "v5":
@@ -262,7 +266,7 @@ def coverage_pieces(raw, pieces, steps):
     return [p for p in parts if lookup_key(p) not in dict_keys]
 
 
-def make_choice_field(prompt):
+def make_choice_field(prompt, score="logprob"):
     """B, C (v4, v5): 칸 한 번 묻기, 항목마다 보기 코드 하나. 판정은 엔진 조각 질문(J1)과 같은 규칙이다.
 
     - 보기: 확률 >= 기준이면 확정, 아니면 LOW_PROB 카드
@@ -270,6 +274,7 @@ def make_choice_field(prompt):
     - 목록에 없음, 판단 불가: 카드
     - 어느 항목에도 들어가지 않은 조각: UNSURE 카드
     확률은 모두 코드 토큰의 로그 확률이고 steps에는 반올림하지 않은 값을 남긴다 (기준을 바꿔 다시 셀 때 쓴다).
+    P(prompt "plain", score "self"): 같은 규칙에 모델이 고른 확정(1.0) / 사람 확인(0.0)을 쓴다.
     """
 
     def normalize_field(raw, catalog, ask_jev, dictionary=None, noun="기술", threshold=0.85, maximum_rounds=10):
@@ -312,7 +317,7 @@ def make_choice_field(prompt):
             return merge_field_result(output)
         raw_key = lookup_key(raw)
         for selection in selections:
-            label, probability, text = selection["choice"], selection["logprob"], selection["text"]
+            label, probability, text = selection["choice"], selection[score], selection["text"]
             top = {"probabilities": selection.get("top") or {label: probability}}
             if label in catalog and catalog[label][0] in dict_ids:
                 continue
@@ -348,6 +353,8 @@ def make_choice_field(prompt):
 
 def make_normalize_field(signal, prompt="v1"):
     """엔진의 normalize_field와 같은 모양의 다중선택 판."""
+    if prompt == "plain":
+        return make_choice_field(prompt, score="self")
     if prompt in CHOICE_PROMPTS:
         return make_choice_field(prompt)
 

@@ -119,3 +119,27 @@ def apply(prompts):
     prompts.ROLE_NOT_APPLICABLE = dict(prompts.ROLE_NOT_APPLICABLE, en=ROLE_NOT_APPLICABLE)
     for name, text in CLIENT_PROJECT_TEXT.items():
         setattr(prompts, name, text)
+
+
+# P (일반 프롬프팅): 맞춤 규칙 없이 흐름에 꼭 필요한 말만 둔다.
+PLAIN_CLIENT_PROJECT_TEXT = {
+    "CLIENT_INSTRUCTIONS_EN": "state.고객사는 사람이 적은 고객사 이름이다. 보기 목록에서 같은 회사를 하나 고른다. "
+                              "맞는 회사가 없으면 '목록에 없음', 어느 회사인지 모르겠으면 '판단 불가'를 고른다.",
+    "PROJECT_INSTRUCTIONS_EN": "state는 한 사람의 프로젝트 이력 한 건이다. 보기는 이 고객사의 프로젝트이고 설명에 기간이 있다. "
+                               "이 이력에 해당하는 프로젝트를 하나 고른다. 맞는 것이 없으면 '목록에 없음', "
+                               "하나로 정할 수 없으면 '판단 불가'를 고른다.",
+    "PROJECT_INSTRUCTIONS_ALL_CLIENTS_EN": "state는 한 사람의 프로젝트 이력 한 건이고 고객사 칸이 비어 있다. "
+                                           "보기는 여러 고객사의 프로젝트이고 설명에 고객사와 기간이 있다. "
+                                           "이 이력에 해당하는 프로젝트를 하나 고른다. 맞는 것이 없으면 '목록에 없음', "
+                                           "하나로 정할 수 없으면 '판단 불가'를 고른다.",
+    "PROJECT_INSTRUCTIONS_BY_LENGTH_EN": "state는 한 사람의 프로젝트 이력 한 건이고 state.기간에는 참여한 길이만 있다. "
+                                         "보기는 이 고객사의 프로젝트이고 설명에 기간이 있다. "
+                                         "이 이력에 해당하는 프로젝트를 하나 고른다. 맞는 것이 없으면 '목록에 없음', "
+                                         "하나로 정할 수 없으면 '판단 불가'를 고른다.",
+}
+
+
+def apply_plain(prompts):
+    """P: 고객사와 프로젝트 질문을 짧은 일반 지시로 바꾼다. apply() 다음에 부른다."""
+    for name, text in PLAIN_CLIENT_PROJECT_TEXT.items():
+        setattr(prompts, name, text)

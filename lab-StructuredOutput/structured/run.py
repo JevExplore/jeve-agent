@@ -18,7 +18,7 @@ from jev_loop.jev_client import DEFAULT_MODEL as DEFAULT_JEV_MODEL, jev_client_f
 from jev_loop.project_row import as_of_date
 from jev_loop.run import quiet_dry_run, row_types
 
-from . import multi, prompts_ko
+from . import multi, prompts_ko, rough
 from .jev_judge import JEV_RATES, JevJudge, jev_cost
 from .judge import (CHOICE_GUIDANCE, DEFAULT_MODEL, SCHEMA_GUIDANCE, JudgeConfigurationError, OpenAIJudge,
                     create_openai_client)
@@ -359,7 +359,8 @@ def parse_args(arguments=None):
     samples.add_argument("--sample", type=positive, help="초기 구간 표본: 유형을 덮고 고정 시드로 무작위 채움 (반복 가능)")
     parser.add_argument("--seed", type=int, default=20261126, help="--sample 시드")
     parser.add_argument("--lang", choices=("en", "ko"), default="en", help="OpenAI 지시문 언어 (ko: v2.2와 cp4의 한국어 번역)")
-    parser.add_argument("--mode", choices=("a", "b"), default="a", help="a: Jev와 같은 질문 구조, b: 기술과 역할만 칸당 다중선택 (OpenAI)")
+    parser.add_argument("--mode", choices=("a", "b", "direct"), default="a",
+                        help="a: Jev와 같은 질문 구조, b: 기술과 역할만 칸당 다중선택 (OpenAI), direct: 일반 프롬프팅 P. 스키마 없이 JSON만 요청하고 모델이 직접 확정/사람 확인을 고름 (--threshold 0.5 --no-auto-register)")
     parser.add_argument("--b-prompt", choices=multi.PROMPTS, default="v1",
                         help="B 다중선택 지시문 판 (v2: B 누락을 보고 고친 판, v4: 보기 코드만 받는 B, v5: 그 C)")
     parser.add_argument("--choice-only", action="store_true",
@@ -396,6 +397,9 @@ def parse_args(arguments=None):
         parser.error("--choice-only는 OpenAI --signal logprob에서만 씁니다.")
     if args.mode == "b" and (args.b_prompt in multi.CHOICE_PROMPTS) != args.choice_only:
         parser.error("--b-prompt v4, v5와 --choice-only는 함께 씁니다.")
+    if args.mode == "direct" and (args.provider != "openai" or args.lang != "ko" or args.signal != "self"
+                                 or args.choice_only or args.logprobs):
+        parser.error("--mode direct는 OpenAI --lang ko --signal self로만 씁니다 (스키마, 로그 확률 없음).")
     if args.provider == "jev" and args.mode != "a":
         parser.error("--mode b는 OpenAI 전용입니다.")
     if args.provider == "jev" and args.lang != "en":
@@ -444,11 +448,16 @@ def main(arguments=None):
         prompts_ko.apply(prompts)
         if args.mode == "b" and args.b_prompt in ("v3", "v5"):   # C: 프로젝트 질문까지 OpenAI에 맞춤
             prompts_ko.apply_c(prompts, args.b_prompt)
+        if args.mode == "direct":   # P: 고객사, 프로젝트도 흐름에 필요한 말만 쓴 짧은 지시
+            prompts_ko.apply_plain(prompts)
     if args.choice_only:
         # 엔진 루프(J2/J3)는 소수 셋째 자리로 반올림한 확률로 확정해 0.9995 이상이 모두 1.0이 된다. Jev(소수 둘째 자리)에는
         # 영향이 없지만 0.999 위 기준을 쓰는 로그 확률 판정에서는 기준이 흐려지므로, 이 프로세스에서만 반올림을 끈다.
         from jev_loop import field_pipeline
         field_pipeline.round = lambda value, digits=None: value
+    if args.mode == "direct":  # P: B 구조, 러프 지시문, 답은 프롬프트로만 받은 JSON, 확정 여부는 모델이 고름
+        from jev_loop import project_row
+        project_row.normalize_field = multi.make_normalize_field("self", "plain")
     if args.mode == "b":     # 기술, 역할 칸만 다중선택으로 (엔진 파일은 그대로, 이 프로세스에서만 바꿔 끼움)
         from jev_loop import project_row
         project_row.normalize_field = multi.make_normalize_field(args.signal, args.b_prompt)
@@ -468,8 +477,8 @@ def main(arguments=None):
     settings = {
         "cutoff": args.cutoff, "as_of": args.as_of, "language": args.lang, "initial_workers": args.workers,
         "sample": args.sample, "seed": args.seed if args.sample else None, "mode": args.mode,
-        "b_prompt": args.b_prompt if args.mode == "b" else None,
-        "schema": "choice" if args.choice_only else "choice+confidence",
+        "b_prompt": args.b_prompt if args.mode == "b" else "plain" if args.mode == "direct" else None,
+        "schema": "none (prompt JSON, decision)" if args.mode == "direct" else "choice" if args.choice_only else "choice+confidence",
         "typos": str(args.typos) if args.typos else None,
         "transport_prompt": "Korean translation of en v2.2/cp4 (structured/prompts_ko.py)" if args.lang == "ko" else "en v2.2/cp4",
         "prompt_versions": [prompts.field_version(), prompts.client_project_version()],
@@ -505,6 +514,9 @@ def main(arguments=None):
                 judge = quiet_dry_run
             elif args.provider == "jev":
                 judge = JevJudge()      # 엔진 jev_client와 같은 요청, usage 기록
+            elif args.mode == "direct":
+                client = create_openai_client()
+                judge = multi.RoutingJudge(rough.RoughChoiceJudge(client, args.model), rough.RoughMultiJudge(client, args.model))
             else:
                 client = create_openai_client()
                 if args.choice_only:
