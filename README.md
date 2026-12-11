@@ -1,83 +1,140 @@
-# jeve-agent
+<h1 align="center">jeve-agent</h1>
 
-JevE의 **실험 저장소**. 우리 방식(Jev 정규화 + GraphDB 지식 그래프)을 고를 때 "다른 방법이면 안 되나?"를 같은 데이터와 같은 조건으로 직접 비교해 본 기록을 모은다.
+<p align="center">
+  <a href="https://github.com/JevExplore/jeve-agent/actions/workflows/deploy.yml"><img src="https://github.com/JevExplore/jeve-agent/actions/workflows/deploy.yml/badge.svg?branch=main" alt="Deploy" height="20"></a>
+</p>
 
-- **`main`**: 실험을 돌리는 데 필요한 코드. 현업 검색 방식 비교 서비스 `jeve-rag`(배포)와 비교 실행기 `compare/`가 있다. 인프라 담당은 이 브랜치로 실험을 돌린다
-- **`lab-<이름>` 브랜치**: 실험 하나의 결과와 보고서, 그림. 브랜치 맨 위 `README.md`가 그 실험의 설명서다. main에 머지하지 않는다
+<p align="center">
+  <img src="https://img.shields.io/badge/Python%203.12-3776AB?style=flat&amp;logoColor=white&amp;logo=python" alt="Python 3.12" height="20">
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat&amp;logoColor=white&amp;logo=fastapi" alt="FastAPI" height="20">
+  <img src="https://img.shields.io/badge/pgvector-4169E1?style=flat&amp;logoColor=white&amp;logo=postgresql" alt="pgvector" height="20">
+  <img src="https://img.shields.io/badge/BM25%20%2B%20RRF-555555?style=flat&amp;logoColor=white" alt="BM25 + RRF" height="20">
+  <br>
+  <img src="https://img.shields.io/badge/OpenAI%20API-412991?style=flat&amp;logoColor=white" alt="OpenAI API" height="20">
+  <img src="https://img.shields.io/badge/Structured%20Outputs-412991?style=flat&amp;logoColor=white" alt="Structured Outputs" height="20">
+  <img src="https://img.shields.io/badge/Jev%20(System%20One)-1F2937?style=flat&amp;logoColor=white" alt="Jev" height="20">
+  <img src="https://img.shields.io/badge/Amazon%20EKS-FF9900?style=flat&amp;logoColor=white&amp;logo=amazoneks" alt="Amazon EKS" height="20">
+</p>
 
-## 실험 목록
+JevE가 고른 방식(Jev 정규화 + GraphDB 지식 그래프)을 다른 방법과 같은 데이터, 같은 조건으로 비교한 실험 저장소입니다. "정규화하고 그래프를 만드는 수고를 들일 만한가", "판정을 Jev 대신 범용 LLM에 맡기면 안 되는가"라는 두 질문에 수치로 답하려고 만들었습니다.
 
-| 실험 | 왜 했나 | 결론 | 들어가기 |
-|---|---|---|---|
-| **정규화 판정기 비교** (Jev 대 OpenAI Structured Outputs) | 이력 정규화에서 애매한 값을 판정하는 Jev를 범용 LLM의 구조화 출력(gpt-6-luna)으로 바꿔도 되는지. 정확도만이 아니라 사람이 볼 검토 카드 수, 속도, 비용, 돌릴 때마다 결과가 흔들리는 정도까지 봄 | 잘 다듬은 구조화 출력도 오류는 Jev와 비슷하지만(회당 1.3건 대 1.0건) 카드 수가 크게 흔들리고(±65장 대 ±5장) 행당 3.7배 느림. **판정기는 Jev 유지** | [`lab-StructuredOutput`](https://github.com/JevExplore/jeve-agent/tree/lab-StructuredOutput) |
-| **검색 방식 비교** (정규화 + GraphDB 대 Hybrid RAG) | 정규화해서 그래프를 만드는 수고를 들일 만한지. 현업에서 쓰는 방식(BM25와 벡터로 후보를 고르고 LLM이 한 명씩 판정)을 멘토 자문대로 구현해 같은 인프라에서 같은 질문으로 비교 | 40문항 3회: F1 0.961 대 0.693, 완전 일치 80.8% 대 21.7%, 응답 시간 중앙값 2.6초 대 14.9초, 1,000질문 비용 약 $1.7 대 $243. **우리 방식이 L1~L6 전 구간에서 앞섬** | [`lab-HybridRAG`](https://github.com/JevExplore/jeve-agent/tree/lab-HybridRAG) |
+`main`에는 실험을 돌리는 코드(현업 검색 방식 비교 서비스 `jeve-rag`, 비교 실행기 `compare/`)가 있습니다. 실험 하나의 결과, 보고서, 그림은 `lab-<이름>` 브랜치에 두고 `main`에 머지하지 않습니다.
 
-두 실험 모두 오타가 섞인 같은 원천(`d_raw`, 200명)을 쓰고, 3회 돌려 평균과 흔들림을 본다.
+[실험](#실험) · [검색 방식 비교](#검색-방식-비교) · [판정기 비교](#판정기-비교) · [jeve-rag](#jeve-rag) · [전체 구성](#전체-구성)
 
----
+## 실험
 
-## `jeve-rag` 서비스 (main)
+<div align="center">
 
-현업 검색 방식(Hybrid RAG) 비교 서비스 `jeve-rag`를 배포한다. 관련 작업은 `JevExplore/jeve-jev#83`에서 관리함.
+| 실험 | 비교 대상 | 결론 | 브랜치 |
+|:---:|:---:|:---:|:---:|
+| 검색 방식 비교 | 정규화 + GraphDB 대 Hybrid RAG | 정확도, 속도, 비용 모두 앞섬 | [`lab-HybridRAG`](https://github.com/JevExplore/jeve-agent/tree/lab-HybridRAG) |
+| 판정기 비교 | Jev 대 일반 프롬프팅, OpenAI Structured Outputs | 판정기는 Jev 유지 | [`lab-StructuredOutput`](https://github.com/JevExplore/jeve-agent/tree/lab-StructuredOutput) |
 
-### 저장소 이름을 `jeve-agent`로 유지하는 이유
+</div>
 
-- EKS 배포용 GitHub OIDC 신뢰 정책이 사전에 등록된 6개 저장소의 `main` 브랜치에만 허용됨
-- 저장소 이름을 `jeve-rag`로 바꾸거나 새 저장소를 만들면 OIDC subject가 달라져 배포 권한을 받을 수 없음
-- 일회성 비교용 배포라 저장소 이름은 `jeve-agent`를 유지하고, 쿠버네티스 리소스(Deployment, Service, ConfigMap) 이름만 `jeve-rag`로 둠
-- 클러스터 내부 호출 주소는 `http://jeve-rag:8100`
+두 실험 모두 옆 키 오타를 칸마다 2% 섞은 같은 원천(`d_raw`, 가상 프로필 200명, 이력 4,300행)을 쓰고, 3회씩 돌려 평균과 흔들림을 봤습니다.
 
-### 코드 및 배포 구조
+## 검색 방식 비교
 
-- 서비스 코드는 `app/`, 이미지는 루트 `Dockerfile`. 정규화 파트 로컬 `rag_baseline`에서 옮겨 옴
-- `Dockerfile`은 숫자 UID(`USER 10001:10001`)로 둠. `runAsNonRoot: true`라 `USER app`처럼 이름만 두면 kubelet이 비루트 여부를 확인하지 못해 컨테이너 시작을 거부함
-- 저장소는 이미지 기본값 `RAG_STORE_BACKEND=pgvector`로 RDS `rag` 스키마를 씀. 접속 정보는 `rag-rds` 시크릿의 `PG*` 값. 테이블(`rag.document`, `rag.chunk`)은 서비스가 처음 뜰 때 직접 만듦
-- `Dockerfile`이 없는 상태에서는 `deploy.yml`이 빌드·배포를 건너뛰도록 가드해 둠
-- 이미지 태그: `rag-<commit_sha>-<run_id>-<run_attempt>`
-- 컨테이너 시작 시 `initContainer`(`fetch-raw`)가 S3 `n_data/n_raw/` 원천 파일만 `/data/n_raw`에 동기화하고 (경로 이름은 n_raw지만 jeve-jev와 같은 곳이고 내용은 오타 판 d_raw), 앱 컨테이너는 읽기 전용으로 마운트함
-- 팀 CPU limits 쿼터(8코어) 여유를 맞추기 위해 `replicas: 1`, `strategy: Recreate`, `requests: 200m / 512Mi`, `limits: 500m / 1Gi`로 설정함
+<p align="center">
+  <img src="https://github.com/JevExplore/jeve-agent/blob/lab-HybridRAG/lab-HybridRAG/images/01_%EC%84%B1%EB%8A%A5%EB%B9%84%EA%B5%90.png?raw=true" alt="검색 방식 성능 비교" width="1120">
+</p>
 
-### 배포 전 필요한 설정
+현업에서 쓰는 방식(BM25와 벡터로 후보를 고르고 LLM이 한 명씩 판정)을 멘토 자문대로 구현해, 같은 EKS 네임스페이스와 같은 Pod 자원에서 질문 40개(L1~L6)를 교대로 호출했습니다.
 
-1. GitHub 저장소 변수(Settings -> Variables -> Actions): `AWS_ROLE_ARN`
-2. EKS(`p2-3`) 기존 리소스: `s3-access` ServiceAccount, `s3-config` ConfigMap, `app-secrets` Secret(`INTERNAL_API_TOKEN`)
-3. EKS(`p2-3`) 신규 Secret: `rag-openai`(`OPENAI_API_KEY`, 운영 키와 분리한 테스트용 키), `rag-rds`(`PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD`, `PGSSLMODE=require`)
-4. RDS: `rag` 스키마 및 전용 계정(`p23_rag_app`, `CONNECTION LIMIT 5`, `search_path = rag, public`)
+<div align="center">
 
-### 서비스 구성
+| 지표 (3회 평균) | 정규화 + GraphDB | Hybrid RAG |
+|:---:|:---:|:---:|
+| Macro F1 | **0.961** | 0.693 |
+| 완전 일치율 | **80.8%** | 21.7% |
+| 3회 결과 동일 | **97.5%** | 57.5% |
+| 응답 시간 중앙값 | **2.61초** | 14.92초 |
+| 질문당 LLM 호출 | **평균 1.1회** | 58.5회 |
+| 1,000질문당 LLM 비용 | **약 $1.7** | 약 $243 |
 
-| 단계 | 내용 |
-|---|---|
-| 적재 | 원천 d_raw(`/data/n_raw`에 받은 S3 파일)를 사람마다 섹션 5~7개 덩어리로 나눔 → `text-embedding-3-large`(1536차원) → `rag.chunk` |
-| 검색 | 질문에서 검색어 1~3개 → BM25(단어, 글자 2-gram) + 벡터(`<#>`)를 RRF로 합침 → 덩어리 상위 120개 → 후보 60명 |
-| 판단 | 후보마다 `gpt-6-sol` 한 번(요약 + 걸린 덩어리, 최대 12,000자). 동시 호출 수는 `RAG_WORKERS` |
-| 날짜 | LLM 프롬프트 끝에 요청마다 오늘 날짜(한국 시간)를 붙임. LLM은 오늘을 몰라 '지금', '최근', '내년'을 잘못 읽기 때문. 평가에서 고정하려면 `RAG_TODAY=YYYYMMDD` |
-| reranker | 쓰지 않음(GPU 없음). 코드는 남아 있지만 이미지에 의존성을 넣지 않아 꺼진 상태 |
+</div>
 
-`/rag/*`는 `X-Internal-Token` 헤더가 `app-secrets`의 `INTERNAL_API_TOKEN`과 같아야 함(틀리면 401). 토큰이 비어 있으면 서비스가 시작하지 않음. 기본 `/health`는 인증 없이 확인하고, 모델을 예열하는 `/health?warm=true`는 같은 내부 인증을 사용함
+F1, 완전 일치율, 응답 시간은 `lab-HybridRAG/results/runs.json`에 남은 3회 실행(2026-12-10)의 평균입니다. 회차별 F1은 GraphDB 0.977, 0.952, 0.952, RAG 0.693, 0.685, 0.700이었습니다.
 
-| API | 내용 |
-|---|---|
-| `GET /health` | 상태, 모델, 적재된 사람 수와 덩어리 수. `data`는 저장소에 실제로 있는 내용의 버전(`data_hash`가 검색·평가 기준, `source_hash`는 그 적재가 읽은 원천 폴더 해시, 임베딩 모델·차원, 청킹 버전, 기준일, 전체/부분). `last_failure`는 마지막 성공 뒤에 실패한 적재의 상태·시각·오류 유형만(오류 문장은 `rag.ingest_run`에만 있음), 없으면 null |
-| `POST /rag/ingest` | 본문이 없거나 `{}`면 전부 적재, `{"only": ["V0201"]}`면 그 사람만. 원천·청크·청킹 버전·임베딩 설정·적재 기준일이 같은 사람은 건너뜀. 바뀐 사람의 임베딩이 모두 끝난 뒤에 저장소를 한 트랜잭션으로 바꾸므로 중간에 실패하면 이전 적재가 그대로 남고 `rag.ingest_run`에 `failed`로만 기록함. 원천에 없는 사람은 기본으로 남겨 두고 `missing`으로 세어 줌(S3 동기화가 일부만 되어도 지워지지 않게). 지우려면 전체 적재에 `{"prune": true}`. 원천 프로필이 하나도 없거나 읽을 수 없거나 `only`에 원천에 없는 ID가 있으면 400 |
-| `POST /rag/search` | `{"question": "..."}`. 답(`people`, `count`, `answer_text`), 후보별 판단과 근거 행, 단계별 시간(`timings`), 토큰(`usage`), 이 답이 읽은 적재 버전(`data_version`). 요청마다 적재 세대를 고정하고, 다른 곳에서 적재가 바뀌었으면 새로 불러와 한 번 다시 시도함. 그래도 바뀌는 중이면 503이라 잠시 뒤 다시 요청 |
+GraphDB 쪽은 LLM을 질문 분해에만 한 번 쓰고, 사람을 고르는 일은 그래프 조회가 합니다. Hybrid RAG는 후보 60명마다 LLM을 불러야 해서 시간의 87%를 판정에 씁니다. 프로필 원문도 외부 LLM에 보내지 않습니다. 영역별 결과, 과정별 시간, 한계는 [`lab-HybridRAG`](https://github.com/JevExplore/jeve-agent/tree/lab-HybridRAG)에 있습니다.
 
-`rag.ingest_run`은 처음 뜰 때 만들어지는 새 표이고 기존 표는 바뀌지 않음. 이 변경 전에 적재된 데이터는 적재 기록이 없어 `data`가 null이며, 청킹 버전이 적재 키에 들어가서 다음 전체 적재 때 한 번 전부 다시 임베딩됨(200명 약 1분).
+## 판정기 비교
 
-첫 배포 직후에는 `rag` 스키마가 비어 있어 `/health`가 `people: 0`으로 뜸. 적재는 한 번 직접 부름(200명 약 1분)
+<p align="center">
+  <img src="https://github.com/JevExplore/jeve-agent/blob/lab-StructuredOutput/lab-StructuredOutput/Jev_vs_StrOutput/01_%EC%84%B1%EB%8A%A5.png?raw=true" alt="판정기 성능 비교" width="1120">
+</p>
+
+이력 정규화에서 애매한 값을 고르는 Jev를 `gpt-6-luna`로 바꿔도 되는지 봤습니다. 일반 프롬프팅(P)에서 시작해 Structured Outputs(A, B, C)까지 단계별로 다듬어 비교했습니다.
+
+<div align="center">
+
+| | P | A | B | C | Jev |
+|:---:|:---:|:---:|:---:|:---:|:---:|
+| 방식 | 일반 프롬프팅 | Jev 질문 구조 | LLM 질문 구조 | B + 지시문 맞춤 | 결정 모델 |
+| 검토 없이 잘못 들어간 오류 (회당) | 81.3 | 93.3 | 8.7 | 1.3 | **1.0** |
+| 검토 카드 (회당) | 821 ±12 | 1,014 ±8 | 971 ±5 | 1,123 ±65 | 1,012 ±5 |
+| 행당 처리 시간 (운영 구간) | 1.21초 | 2.12초 | 1.21초 | 1.22초 | **0.33초** |
+| 1,000행당 비용 | $0.25 | $0.69 | $0.31 | $0.30 | $0.29 |
+
+</div>
+
+C에 와서야 오류가 Jev와 비슷해졌지만, 돌릴 때마다 카드 수가 크게 흔들리고 행당 3.7배 느렸습니다. 판정기는 Jev로 유지했습니다. 판정기별 설정과 다시 돌리는 방법은 [`lab-StructuredOutput`](https://github.com/JevExplore/jeve-agent/tree/lab-StructuredOutput)에 있습니다.
+
+## jeve-rag
+
+검색 비교에 쓴 현업 방식 서비스입니다. EKS `p2-3`에 `jeve-rag`(클러스터 안 `http://jeve-rag:8100`)로 배포합니다.
+
+<div align="center">
+
+| 단계 | 처리 |
+|:---:|:---:|
+| 적재 | 사람마다 섹션 5~7개 덩어리로 나눠 `text-embedding-3-large`(1536차원)로 임베딩, RDS `rag` 스키마(pgvector)에 저장 |
+| 검색 | BM25(단어, 글자 2-gram)와 벡터 검색을 RRF로 합쳐 덩어리 120개 → 후보 60명 |
+| 판정 | 후보마다 `gpt-6-sol`을 한 번씩 불러 질문에 맞는지 판정 |
+
+</div>
+
+GPU가 없어 reranker는 끄고, 대신 후보 수를 늘려 재현율을 맞췄습니다. 저장소 이름은 배포 권한(OIDC 신뢰 정책)이 저장소 이름에 묶여 있어 `jeve-agent`를 그대로 쓰고, 쿠버네티스 리소스 이름만 `jeve-rag`로 둡니다.
+
+배포 설정, API, 적재 방법, 비교 실행기 사용법은 [docs/jeve-rag.md](docs/jeve-rag.md)와 [compare/README.md](compare/README.md)에 있습니다.
 
 ```bash
-# INTERNAL_API_TOKEN을 app-secrets에서 주입한 curl pod 안에서
-curl -sS -X POST http://jeve-rag:8100/rag/ingest -H "X-Internal-Token: ${INTERNAL_API_TOKEN}"
-curl -sS http://jeve-rag:8100/health
+cp .env.example .env
+uvicorn app.main:app --port 8100   # RAG_STORE_BACKEND를 비우면 로컬 SQLite
 ```
 
-로컬 실행은 `.env.example`을 `.env`로 복사해 채우고 `uvicorn app.main:app --port 8100`. `RAG_STORE_BACKEND`를 비우면 로컬 SQLite(`output/rag.sqlite`)를 씀
+## 전체 구성
 
-## 검색 비교 실행기 (`compare/`)
+<p align="center">
+  <img src="assets/readme/architecture.png" alt="JevE 전체 기술 아키텍처" width="1120">
+</p>
 
-실행 절차는 아래와 [`compare/README.md`](compare/README.md) "실행 가이드"에 있다. 결과와 해석은 [`lab-HybridRAG`](https://github.com/JevExplore/jeve-agent/tree/lab-HybridRAG) 브랜치에 정리한다.
+<div align="center">
 
-`compare/`에 우리 검색 방식(검색 에이전트)과 현업 검색 방식(`jeve-rag`)을 같은 질문 40개(검증셋, L1~L6)로 부르는 실행기와 질문을 둠. 질문은 `compare/질문_생성양식.md` 규칙대로 만들었고, 정답과 채점기는 정규화 파트 로컬에만 있음. 실행 방법은 [compare/README.md](compare/README.md)
+| 저장소 | 맡은 일 | 기술 |
+|:---:|:---:|:---:|
+| [jeve-client](https://github.com/JevExplore/jeve-client) | 검색 화면, 관리자 화면, 관계 그래프 | React 19, TypeScript, Vite |
+| [jeve-server](https://github.com/JevExplore/jeve-server) | 로그인·권한, 기준 정보, 검색·검토 중계, 질문 기록 | Spring Boot 4.1, Java 21 |
+| [jeve-jev](https://github.com/JevExplore/jeve-jev) | 프로필 이력 정규화 워커, 검토 API | FastAPI, Python 3.12 |
+| [jeve-graphdb](https://github.com/JevExplore/jeve-graphdb) | Neo4j 그래프 적재, 검색 에이전트 | FastAPI, Python 3.11, Neo4j 5.26 |
+| **jeve-agent** | 비교 실험 (Hybrid RAG, Structured Outputs) | FastAPI, pgvector |
 
-`jeve-rag`는 현업 방식을 간소화한 구현이라 비교에서 더 고치지 않음 (12-07). 알려진 한계: 동명이인 기준 인물은 소속 팀으로만 가림(팀이 없으면 사람 코드 순 첫 사람), 순위 질문은 따로 줄 세우지 않음, 적재 중 검색이나 모델 교체 뒤 재적재는 고려하지 않음
+</div>
+
+## 팀
+
+<div align="center">
+
+| 이름 | 역할 | 담당 |
+|:---:|:---:|:---:|
+| 김영환 | PM, AI/Data | 작업 조율, 가상 데이터 생성, 정규화 파이프라인 |
+| 문준석 | TL, Infra | 시스템 아키텍처 설계, 클라우드 인프라 구성 |
+| 박세현 | AI/Data, BE | 인재 검색 파이프라인 설계와 구현 |
+| 손기훈 | FE, BE, Data | 프로젝트 기반 설계, 정규화, 화면 구상과 설계 |
+| 황윤희 | AI/Data, BE | Neo4j 모델링과 적재, 그래프 탐색 기반 질의 처리 |
+
+</div>
+
+2026.11.02 ~ 2026.12.18
