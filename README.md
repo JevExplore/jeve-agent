@@ -38,7 +38,7 @@ JevE가 고른 방식(Jev 정규화 + GraphDB 지식 그래프)을 다른 방법
 ## 검색 방식 비교
 
 <p align="center">
-  <img src="https://github.com/JevExplore/jeve-agent/blob/lab-HybridRAG/lab-HybridRAG/images/01_성능비교.png?raw=true" alt="검색 방식 성능 비교" width="1120">
+  <img src="https://github.com/JevExplore/jeve-agent/blob/lab-HybridRAG/lab-HybridRAG/images/01_%EC%84%B1%EB%8A%A5%EB%B9%84%EA%B5%90.png?raw=true" alt="검색 방식 성능 비교" width="1120">
 </p>
 
 현업에서 쓰는 방식(BM25와 벡터로 후보를 고르고 LLM이 한 명씩 판정)을 멘토 자문대로 구현해, 같은 EKS 네임스페이스와 같은 Pod 자원에서 질문 40개(L1~L6)를 교대로 호출했습니다.
@@ -61,7 +61,7 @@ GraphDB 쪽은 LLM을 질문 분해에만 한 번 쓰고, 사람을 고르는 �
 ## 판정기 비교
 
 <p align="center">
-  <img src="https://github.com/JevExplore/jeve-agent/blob/lab-StructuredOutput/lab-StructuredOutput/Jev_vs_StrOutput/01_성능.png?raw=true" alt="판정기 성능 비교" width="1120">
+  <img src="https://github.com/JevExplore/jeve-agent/blob/lab-StructuredOutput/lab-StructuredOutput/Jev_vs_StrOutput/01_%EC%84%B1%EB%8A%A5.png?raw=true" alt="판정기 성능 비교" width="1120">
 </p>
 
 이력 정규화에서 애매한 값을 고르는 Jev를 `gpt-6-luna`로 바꿔도 되는지 봤습니다. 일반 프롬프팅(P)에서 시작해 Structured Outputs(A, B, C)까지 단계별로 다듬어 비교했습니다.
