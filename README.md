@@ -56,6 +56,8 @@ JevE가 고른 방식(Jev 정규화 + GraphDB 지식 그래프)을 다른 방법
 
 </div>
 
+F1, 완전 일치율, 응답 시간은 `lab-HybridRAG/results/runs.json`에 남은 3회 실행(2026-12-10)의 평균입니다. 회차별 F1은 GraphDB 0.977, 0.952, 0.952, RAG 0.693, 0.685, 0.700이었습니다.
+
 GraphDB 쪽은 LLM을 질문 분해에만 한 번 쓰고, 사람을 고르는 일은 그래프 조회가 합니다. Hybrid RAG는 후보 60명마다 LLM을 불러야 해서 시간의 87%를 판정에 씁니다. 프로필 원문도 외부 LLM에 보내지 않습니다. 영역별 결과, 과정별 시간, 한계는 [`lab-HybridRAG`](https://github.com/JevExplore/jeve-agent/tree/lab-HybridRAG)에 있습니다.
 
 ## 판정기 비교
