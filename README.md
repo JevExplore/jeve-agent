@@ -135,4 +135,4 @@ uvicorn app.main:app --port 8100   # RAG_STORE_BACKEND를 비우면 로컬 SQLit
 
 </div>
 
-2026.11.02 ~ 2026.12.11
+2026.11.02 ~ 2026.12.18
