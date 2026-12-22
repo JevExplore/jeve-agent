@@ -8,35 +8,24 @@ annotated-types==0.8.0
 anyio==4.16.0
     # via
     #   fastapi
-    #   httpx
     #   httpx2
     #   openai
     #   starlette
-certifi==2026.11.20
-    # via
-    #   httpcore
-    #   httpx
 click==8.5.1
     # via uvicorn
 fastapi==0.168.4
     # via -r requirements.in
 h11==0.16.0
     # via
-    #   httpcore
     #   httpcore2
     #   uvicorn
-httpcore==1.0.9
-    # via httpx
 httpcore2==2.18.1
     # via httpx2
-httpx==0.29.0
-    # via -r requirements.in
 httpx2==2.18.1
     # via openai
 idna==3.22
     # via
     #   anyio
-    #   httpx
     #   httpx2
 jiter==0.21.0
     # via openai
