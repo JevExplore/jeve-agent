@@ -101,8 +101,10 @@ GPU가 없어 reranker는 끄고, 대신 후보 수를 늘려 재현율을 맞�
 배포 설정, API, 적재 방법, 비교 실행기 사용법은 [docs/jeve-rag.md](docs/jeve-rag.md)와 [compare/README.md](compare/README.md)에 있습니다.
 
 ```bash
+pip install -r requirements.txt -r requirements-dev.txt
 cp .env.example .env
 uvicorn app.main:app --port 8100   # RAG_STORE_BACKEND를 비우면 로컬 SQLite
+ruff check . && python -m pytest tests   # OpenAI, RDS 호출 없음
 ```
 
 ## 전체 구성

@@ -4,7 +4,9 @@ JevE agent 레포.
 
 ## 레포 정보
 
-- 아직 코드 없음. 언어, 커밋 전 검사 명령, 배포 방식이 정해지면 여기에 추가한다
+- Python 3.12. `app/`은 Hybrid RAG 비교 서비스(`jeve-rag`, FastAPI), `compare/`는 비교 실행기. 실험 결과는 `lab-<이름>` 브랜치에 둔다. 실제 검색 에이전트 코드는 `jeve-graphdb/agent/`에 있다
+- 의존성은 `requirements.in`에 범위를 적고 고정 버전인 `requirements.txt`로 설치한다. `.in`을 고치면 `requirements.txt` 맨 위 명령으로 다시 만든다
+- 커밋 전 검사: `ruff check . && python -m pytest tests` (`pip install -r requirements-dev.txt`). PR에서 `ci.yml`이 같은 검사를 돌린다
 
 ## 협업 규칙 (JevE 레포 공통)
 
