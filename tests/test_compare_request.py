@@ -1,13 +1,13 @@
-from contextlib import contextmanager, redirect_stderr, redirect_stdout
-from io import BytesIO, StringIO
 import json
 import sys
-from tempfile import TemporaryDirectory
-from urllib.error import HTTPError
 import unittest
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from importlib import import_module
+from io import BytesIO, StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "compare"), *sys.path]):
     runner = import_module("compare.run")

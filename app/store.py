@@ -203,7 +203,7 @@ def to_vector(values):
 
 class PgStore:
     def __init__(self):
-        import psycopg   # 실제 환경에서만 필요 (requirements.txt)
+        import psycopg  # 실제 환경에서만 필요 (requirements.txt)
         self.psycopg = psycopg
         self.lock = threading.Lock()
         self.db = None

@@ -13,8 +13,8 @@ import os
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
-from .config import AS_OF, EMBED_MODEL, LLM_MODEL, RERANK, RERANK_MODEL, TOP_PEOPLE
 from . import rerank
+from .config import AS_OF, EMBED_MODEL, LLM_MODEL, RERANK, RERANK_MODEL, TOP_PEOPLE
 from .ingest import SourceError, ingest
 from .search import GenerationChanged, Searcher, failure_summary
 from .store import open_store
@@ -71,7 +71,7 @@ def search(request: SearchRequest):
         return searcher.search(request.question, expand=request.expand, top_people=request.top_people,
                                use_rerank=request.rerank)
     except GenerationChanged as error:
-        raise HTTPException(503, str(error))
+        raise HTTPException(503, str(error)) from error
 
 
 @app.post("/rag/ingest", dependencies=[Depends(check_token)])
@@ -81,7 +81,7 @@ def reingest(request: IngestRequest | None = None):
                         log=lambda *_: None)
     except SourceError as error:   # 원천 검증 실패, 잘못된 only/prune 조합
         searcher.refresh_failure()
-        raise HTTPException(400, str(error))
+        raise HTTPException(400, str(error)) from error
     except Exception:
         searcher.refresh_failure()
         raise

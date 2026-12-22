@@ -38,10 +38,10 @@ def model():
 def passage(chunk, query_tokens, idf):
     """reranker에 줄 글. 표 덩어리면 머리말 + 표 머리 + 검색어와 가장 많이 겹치는 행 몇 개."""
     lines = chunk["text"].split("\n")
-    rows = [l for l in lines if l.startswith("| V")]
+    rows = [line for line in lines if line.startswith("| V")]
     if not rows:
         return chunk["text"][:RERANK_CHARS]
-    head = [l for l in lines[:3] if not l.startswith("| V")]
+    head = [line for line in lines[:3] if not line.startswith("| V")]
 
     def overlap(row):
         return sum(idf.get(t, 0.0) for t in set(tokenize(row)) & query_tokens)

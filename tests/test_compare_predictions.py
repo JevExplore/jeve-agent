@@ -1,10 +1,10 @@
 import json
+import sys
+import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
-import sys
 from tempfile import TemporaryDirectory
-import unittest
 from unittest.mock import patch
 
 from compare import to_predictions
