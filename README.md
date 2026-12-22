@@ -41,7 +41,7 @@ JevE가 고른 방식(Jev 정규화 + GraphDB 지식 그래프)을 다른 방법
   <img src="https://github.com/JevExplore/jeve-agent/blob/lab-HybridRAG/lab-HybridRAG/images/01_%EC%84%B1%EB%8A%A5%EB%B9%84%EA%B5%90.png?raw=true" alt="검색 방식 성능 비교" width="1120">
 </p>
 
-현업에서 쓰는 방식(BM25와 벡터로 후보를 고르고 LLM이 한 명씩 판정)을 멘토 자문대로 구현해, 같은 EKS 네임스페이스와 같은 Pod 자원에서 질문 40개(L1~L6)를 교대로 호출했습니다.
+현업에서 쓰는 방식(BM25와 벡터로 후보를 고르고 LLM이 한 명씩 판정)을 현업 자문대로 구현해, 같은 EKS 네임스페이스와 같은 Pod 자원에서 질문 40개(L1~L6)를 교대로 호출했습니다.
 
 <div align="center">
 
