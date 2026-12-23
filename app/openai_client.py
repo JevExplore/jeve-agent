@@ -40,7 +40,7 @@ def embed(texts, batch=64):
     vectors = []
     for i in range(0, len(texts), batch):
         part = texts[i:i + batch]
-        response = _retry(lambda: client().embeddings.create(model=EMBED_MODEL, input=part, dimensions=EMBED_DIM))
+        response = _retry(lambda part=part: client().embeddings.create(model=EMBED_MODEL, input=part, dimensions=EMBED_DIM))
         with _lock:
             USAGE["embed_calls"] += 1
             USAGE["embed_tokens"] += response.usage.total_tokens

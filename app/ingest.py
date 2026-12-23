@@ -29,8 +29,8 @@ ROW_ID = re.compile(r"(V[0-9]{4,})-([0-9]{3,})")
 def prepare_profile(path):
     try:
         profile = json.loads(path.read_text(encoding="utf-8"))
-    except ValueError:   # JSON이 아니거나 UTF-8이 아님
-        raise SourceError(f"{path.name}: 읽을 수 없는 JSON입니다.")
+    except ValueError as error:   # JSON이 아니거나 UTF-8이 아님
+        raise SourceError(f"{path.name}: 읽을 수 없는 JSON입니다.") from error
     if not isinstance(profile, dict) or not PERSON_ID.fullmatch(path.stem) or profile.get("person_id") != path.stem:
         raise SourceError(f"{path.name}: 파일명과 person_id가 일치해야 합니다.")
 

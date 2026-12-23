@@ -10,17 +10,17 @@
 """
 import argparse
 import hashlib
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
 import json
 import os
 import statistics
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from pathlib import Path
 
-from to_predictions import valid   # 채점 변환과 같은 응답 검사 (같은 폴더)
+from to_predictions import valid  # 채점 변환과 같은 응답 검사 (같은 폴더)
 
 AGENT_URL = os.getenv("AGENT_URL", "http://jeve-search-agent:8000")
 RAG_URL = os.getenv("RAG_URL", "http://jeve-rag:8100")
@@ -141,7 +141,7 @@ def main():
         for n, q in enumerate(questions):
             order = targets if n % 2 == 0 else targets[::-1]   # 질문마다 순서를 바꿔 앞뒤 영향을 고르게
             if pool:
-                answers = dict(zip(order, pool.map(lambda t: ask(t, q["question"]), order)))
+                answers = dict(zip(order, pool.map(lambda t, q=q: ask(t, q["question"]), order)))
             for t in order:
                 status, seconds, payload = answers[t] if pool else ask(t, q["question"])
                 files[t].write(json.dumps(dict(id=q["id"], question=q["question"], status=status, seconds=seconds,

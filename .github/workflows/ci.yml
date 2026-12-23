@@ -1,0 +1,49 @@
+# PR과 main 머지 뒤에 ruff와 테스트를 돌린다. 테스트는 OpenAI, RDS를 부르지 않는다 (가짜 임베딩, 임시 SQLite)
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+  # 따로는 통과한 PR 두 개가 합쳐지면서 깨지는 걸 잡으려고 머지 뒤에도 돈다. 자동 배포를 꺼 둬서 머지 뒤 빌드가 따로 없다
+  # paths-ignore는 위 pull_request와 같게 둔다
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.github/ISSUE_TEMPLATE/**'
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: 의존성 설치
+        run: python -m pip install --upgrade pip && python -m pip install -r requirements.txt -r requirements-dev.txt
+
+      - name: ruff
+        run: ruff check .
+
+      - name: 테스트
+        run: python -m pytest tests -q
