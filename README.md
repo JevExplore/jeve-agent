@@ -1,6 +1,7 @@
 <h1 align="center">jeve-agent</h1>
 
 <p align="center">
+  <a href="https://github.com/JevExplore/jeve-agent/actions/workflows/ci.yml"><img src="https://github.com/JevExplore/jeve-agent/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI" height="20"></a>
   <a href="https://github.com/JevExplore/jeve-agent/actions/workflows/deploy.yml"><img src="https://github.com/JevExplore/jeve-agent/actions/workflows/deploy.yml/badge.svg?branch=main" alt="Deploy" height="20"></a>
 </p>
 
@@ -106,6 +107,8 @@ cp .env.example .env
 uvicorn app.main:app --port 8100   # RAG_STORE_BACKEND를 비우면 로컬 SQLite
 ruff check . && python -m pytest tests   # OpenAI, RDS 호출 없음
 ```
+
+PR마다, 그리고 `main`에 머지된 뒤에 CI가 ruff와 테스트를 돌립니다. 배포는 프로젝트 기간에는 `main`에 머지될 때마다 돌았고, 지금은 수동 실행만 남겨 뒀습니다.
 
 ## 전체 구성
 
